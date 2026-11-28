@@ -197,10 +197,11 @@
 <h3 id="graphs">Graphs<a class="anchor" href="#graphs">#</a></h3>
 <p>Kubernetes relationships, Argo DAGs, pipelines, Compose services and the Ansible map are drawn by the same graph.</p>
 <ul>
-  <li><strong>Mouse.</strong> Drag to move, the wheel to zoom, click a node for its details. The selected node has a firm outline; hovering one highlights its neighbours.</li>
+  <li><strong>Nodes.</strong> Each is an icon in its colour, its name and a line under it: the kind, the image, how a step went. A dashed one is missing.</li>
+  <li><strong>Mouse.</strong> Drag to move, the wheel to zoom, click a node for its details. The selected node has a firm border and its lines stay lit; hovering one lights its lines and dims the rest.</li>
   <li><strong>Keyboard.</strong> <kbd>Tab</kbd> reaches the graph, then the arrow keys go from node to node (or move the view), <kbd>Enter</kbd> selects, <kbd>+</kbd> and <kbd>-</kbd> zoom, <kbd>0</kbd> fits.</li>
-  <li><strong>Minimap.</strong> A graph bigger than its pane shows a small map in the corner; click or drag in it to move.</li>
-  <li><strong>Legend.</strong> It says what a dashed node and a dashed line mean in this view, and, when the graph is coloured by a run, the statuses: each has a glyph as well as a colour.</li>
+  <li><strong>Minimap.</strong> A graph bigger than its pane shows a small map in the bottom right corner, beside the zoom buttons; click or drag in it to move.</li>
+  <li><strong>Legend.</strong> The card at the top left says what each icon and colour, a line, a dashed line and a dashed node mean in this view, and, when the graph is coloured by a run, the statuses: each has its own icon as well as a colour. A graph fits beside or under it.</li>
   <li><strong>It stays where you put it</strong> when a what-if value or a saved file changes the same graph, and fits again when its pane changes size, unless you have moved it.</li>
   <li>A label too long for its node is cut; the node's tooltip has all of it.</li>
 </ul>

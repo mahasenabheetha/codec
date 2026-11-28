@@ -12,6 +12,17 @@ All notable changes to codec are documented here. The format follows
   key and value in its own tool colour, on the app icon, the browser
   tab, the desktop app and installer, the docs and the rail. In the
   rail it follows the theme.
+- **Graphs in Spectrum.** In Resources, Argo, the pipeline view,
+  Compose and the Ansible map, a node is an icon on a tile in its
+  colour, its name, and a line under it: the kind, the image, how a
+  step went. The selected node's lines stay lit as well as a hovered
+  node's, and the graph sits on a faint grid. The legend is a card at
+  the top left, with each group's icon, and says what a line means
+  too; a graph fits beside or under it. The minimap and the zoom
+  buttons are at the bottom right. A run's status takes the place of the icon, so a
+  run reads without its colours. In Resources each family of kinds
+  has its own icon and colour, and the node names its kind, so the
+  legend no longer lists colours.
 
 ## [3.11.0] - 2026-11-27
 

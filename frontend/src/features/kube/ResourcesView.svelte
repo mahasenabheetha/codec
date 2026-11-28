@@ -1,4 +1,17 @@
 <script lang="ts" module>
+  import type { Component } from 'svelte'
+  import Box from '@lucide/svelte/icons/box'
+  import Clock from '@lucide/svelte/icons/clock'
+  import FileText from '@lucide/svelte/icons/file-text'
+  import Gauge from '@lucide/svelte/icons/gauge'
+  import Globe from '@lucide/svelte/icons/globe'
+  import HardDrive from '@lucide/svelte/icons/hard-drive'
+  import KeyRound from '@lucide/svelte/icons/key-round'
+  import Lock from '@lucide/svelte/icons/lock'
+  import Network from '@lucide/svelte/icons/network'
+  import Shield from '@lucide/svelte/icons/shield'
+  import type { Hue } from '../../lib/tools'
+
   // Colour groups for kinds in the graph and on cards.
   const groups: Record<string, string> = {
     Deployment: 'workload', StatefulSet: 'workload', DaemonSet: 'workload', ReplicaSet: 'workload', Job: 'workload',
@@ -10,6 +23,24 @@
     HorizontalPodAutoscaler: 'scaling', PodDisruptionBudget: 'scaling',
   }
   export const kindGroup = (kind: string) => groups[kind] ?? 'other'
+
+  // Each kind's hue and icon in the graph (3.12.0): kinds of one group
+  // differ, as a Service and an Ingress do. Another kind takes its group's.
+  const workload = { hue: 'indigo', icon: Box } as const
+  const job = { hue: 'orchid', icon: Clock } as const
+  const route = { hue: 'teal', icon: Globe } as const
+  const volume = { hue: 'peach', icon: HardDrive } as const
+  const access = { hue: 'pink', icon: KeyRound } as const
+  const scale = { hue: 'violet', icon: Gauge } as const
+  const looks: Record<string, { hue: Hue; icon: Component }> = {
+    Deployment: workload, StatefulSet: workload, DaemonSet: workload, ReplicaSet: workload, Pod: workload, Rollout: workload, ReplicationController: workload,
+    Job: job, CronJob: job,
+    Service: { hue: 'cyan', icon: Network }, Ingress: route, Gateway: route, HTTPRoute: route, NetworkPolicy: { hue: 'cyan', icon: Shield },
+    ConfigMap: { hue: 'lime', icon: FileText }, Secret: { hue: 'pink', icon: Lock },
+    PersistentVolumeClaim: volume, PersistentVolume: volume, StorageClass: volume,
+    ServiceAccount: access, Role: access, ClusterRole: access, RoleBinding: access, ClusterRoleBinding: access,
+    HorizontalPodAutoscaler: scale, PodDisruptionBudget: scale,
+  }
 </script>
 
 <script lang="ts">
@@ -76,18 +107,10 @@
     return out
   })
   const graphNodes = $derived(
-    data.graph.nodes.map((n) => ({ id: n.id, label: n.name, sub: n.kind + (n.missing ? ' · not here' : ''), group: kindGroup(n.kind), missing: n.missing })),
+    data.graph.nodes.map((n) => ({ id: n.id, label: n.name, sub: n.kind + (n.missing ? ' · not here' : ''), group: kindGroup(n.kind), missing: n.missing, ...looks[n.kind] })),
   )
   const graphEdges = $derived(data.graph.edges.map((e) => ({ from: e.from, to: e.to, label: e.label ? `${e.kind} · ${e.label}` : e.kind })))
   const sources = $derived(new Map(data.graph.nodes.filter((n) => n.source).map((n) => [n.id, n.source!])))
-  const legend = [
-    { group: 'workload', label: 'Workloads' },
-    { group: 'network', label: 'Network' },
-    { group: 'config', label: 'Config' },
-    { group: 'storage', label: 'Storage' },
-    { group: 'rbac', label: 'Access' },
-    { group: 'scaling', label: 'Scaling' },
-  ]
   const inv = $derived(data.inventory)
   const shortID = (id: string) => {
     const [kind, ns, name] = id.split('/')
@@ -170,8 +193,8 @@
         nodes={graphNodes}
         edges={graphEdges}
         label="Relationships between objects"
+        solidEdge="references"
         missingNode="referenced, not in these files"
-        {legend}
         onselect={(id) => {
           const s = sources.get(id)
           if (s) onopen(s)

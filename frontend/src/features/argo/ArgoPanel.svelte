@@ -16,10 +16,13 @@
   import ErrorNote from '../../lib/components/ErrorNote.svelte'
   import { foldSections } from '../../lib/actions/foldSections'
   import ThreePanes from '../../lib/components/ThreePanes.svelte'
-  import { untrack } from 'svelte'
+  import { untrack, type Component } from 'svelte'
+  import Box from '@lucide/svelte/icons/box'
   import ChevronRight from '@lucide/svelte/icons/chevron-right'
   import CircleCheck from '@lucide/svelte/icons/circle-check'
   import FileText from '@lucide/svelte/icons/file-text'
+  import Globe from '@lucide/svelte/icons/globe'
+  import Pause from '@lucide/svelte/icons/pause'
   import Play from '@lucide/svelte/icons/play'
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw'
   import X from '@lucide/svelte/icons/x'
@@ -184,6 +187,7 @@
           .filter(Boolean)
           .join(' · '),
         group: typeGroup(n),
+        icon: typeIcon[typeGroup(n)],
         missing: !!n.error || n.when?.result === 'false',
         status: statusOf(r),
       }
@@ -203,11 +207,13 @@
   }
   const graphEdges = $derived((container?.edges ?? []).map((e) => ({ from: e.from, to: e.to, label: e.label })))
   const legend = [
-    { group: 'workload', label: 'Container / script' },
-    { group: 'network', label: 'Steps / DAG' },
-    { group: 'config', label: 'Resource' },
-    { group: 'scaling', label: 'Suspend' },
+    { group: 'workload', label: 'Container / script', icon: Box },
+    { group: 'network', label: 'Steps / DAG', icon: Workflow },
+    { group: 'config', label: 'Resource', icon: FileText },
+    { group: 'scaling', label: 'Suspend', icon: Pause },
   ]
+  // The icon on a step's tile in the graph, by its colour group.
+  const typeIcon: Record<string, Component> = { workload: Box, network: Workflow, config: FileText, scaling: Pause, rbac: Globe }
 
   function select(id: string) {
     const n = byId.get(id)
@@ -472,7 +478,7 @@
             </div>
           {/if}
           <div class="graph">
-            <Graph nodes={graphNodes} edges={graphEdges} label="Steps and tasks of {container?.name ?? 'the workflow'}" {legend} selected={selectedId} missingNode="skipped or unresolved" onselect={select} />
+            <Graph nodes={graphNodes} edges={graphEdges} label="Steps and tasks of {container?.name ?? 'the workflow'}" {legend} selected={selectedId} solidEdge="runs after" missingNode="skipped or unresolved" onselect={select} />
           </div>
         </main>
     {/snippet}

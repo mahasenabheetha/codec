@@ -91,7 +91,7 @@
   <tr><td>RoleBinding / ClusterRoleBinding</td><td>Role and subjects</td><td><code>roleRef</code> and <code>subjects</code>.</td></tr>
   <tr><td>HPA, PDB</td><td>Their target</td><td><code>scaleTargetRef</code>, PDB selector.</td></tr>
 </table></div>
-<p>The graph colours nodes by group (workloads, network, config, storage, access, scaling), highlights a node's neighbours on hover, and pans and zooms, by mouse or keyboard, with a minimap when it is bigger than its pane (<a href="workspace.html#graphs">Graphs</a>). A dashed node is referenced but not defined in the scope; the legend says so.</p>
+<p>Each node shows its kind under its name, with an icon and a colour for its family (workloads, jobs, network, routes, config, secrets, storage, access, scaling). The graph lights the selected node's links and a hovered node's, and pans and zooms, by mouse or keyboard, with a minimap when it is bigger than its pane (<a href="workspace.html#graphs">Graphs</a>). A dashed node is referenced but not defined in the scope; the legend says so.</p>
 
 <h3 id="references">References<a class="anchor" href="#references">#</a></h3>
 <p>A reference to something that isn't in the scope — a Service whose selector matches no pods, a missing ConfigMap — is listed with where it is. These are warnings, not errors: the target may live in another folder, another chart, or be created at deploy time.</p>

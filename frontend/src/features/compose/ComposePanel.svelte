@@ -2,8 +2,11 @@
   import Button from '../../lib/components/Button.svelte'
   import ErrorNote from '../../lib/components/ErrorNote.svelte'
   import { untrack } from 'svelte'
+  import Box from '@lucide/svelte/icons/box'
   import Container from '@lucide/svelte/icons/container'
   import CircleCheck from '@lucide/svelte/icons/circle-check'
+  import HardDrive from '@lucide/svelte/icons/hard-drive'
+  import Network from '@lucide/svelte/icons/network'
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw'
   import Skeleton from '../../lib/components/Skeleton.svelte'
   import Badge from '../../lib/components/Badge.svelte'
@@ -103,9 +106,10 @@
       label: s.name,
       sub: [s.image || (s.build ? 'build ' + s.build : ''), s.profiles.length ? 'profile ' + s.profiles.join(', ') : ''].filter(Boolean).join(' · '),
       group: s.profiles.length ? 'other' : 'workload',
+      icon: Box,
     }))
-    if (showNetworks) for (const n of data.networks) if (n.usedBy.length) nodes.push({ id: 'network:' + n.name, label: n.name, sub: n.implicit ? 'default network' : 'network', group: 'network' })
-    if (showVolumes) for (const v of data.volumes) if (v.usedBy.length) nodes.push({ id: 'volume:' + v.name, label: v.name, sub: 'volume', group: 'storage' })
+    if (showNetworks) for (const n of data.networks) if (n.usedBy.length) nodes.push({ id: 'network:' + n.name, label: n.name, sub: n.implicit ? 'default network' : 'network', group: 'network', icon: Network })
+    if (showVolumes) for (const v of data.volumes) if (v.usedBy.length) nodes.push({ id: 'volume:' + v.name, label: v.name, sub: 'volume', group: 'storage', icon: HardDrive })
     return nodes
   })
   const graphEdges = $derived(
@@ -114,10 +118,10 @@
       .map((e) => ({ from: e.from, to: e.to, label: e.kind === 'volume' || e.kind === 'network' ? undefined : [e.kind === 'depends_on' ? '' : e.kind, e.label].filter(Boolean).join(' ') || undefined })),
   )
   const legend = [
-    { group: 'workload', label: 'Service (arrows: starts after)' },
-    { group: 'other', label: 'Only with a profile' },
-    { group: 'network', label: 'Network' },
-    { group: 'storage', label: 'Volume' },
+    { group: 'workload', label: 'Service (arrows: starts after)', icon: Box },
+    { group: 'other', label: 'Only with a profile', icon: Box },
+    { group: 'network', label: 'Network', icon: Network },
+    { group: 'storage', label: 'Volume', icon: HardDrive },
   ]
 
   function setEnv(name: string, value: string) {

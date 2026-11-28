@@ -16,10 +16,14 @@
   import ErrorNote from '../../lib/components/ErrorNote.svelte'
   import { foldSections } from '../../lib/actions/foldSections'
   import ThreePanes from '../../lib/components/ThreePanes.svelte'
-  import { untrack } from 'svelte'
+  import { untrack, type Component } from 'svelte'
   import CircleCheck from '@lucide/svelte/icons/circle-check'
   import GitBranch from '@lucide/svelte/icons/git-branch'
+  import Hand from '@lucide/svelte/icons/hand'
+  import Link from '@lucide/svelte/icons/link'
+  import Play from '@lucide/svelte/icons/play'
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw'
+  import Upload from '@lucide/svelte/icons/upload'
   import Skeleton from '../../lib/components/Skeleton.svelte'
   import Badge from '../../lib/components/Badge.svelte'
   import EffectiveLines from '../../lib/components/EffectiveLines.svelte'
@@ -103,16 +107,19 @@
       sub: [staged ? '' : j.group, caption(j)].filter(Boolean).join(' · '),
       lane: staged ? j.stage || undefined : undefined,
       group: jobGroup(j),
+      icon: jobIcon[jobGroup(j)],
       missing: j.kind === 'template',
     })),
   )
   const graphEdges = $derived((data?.edges ?? []).map((e) => ({ from: e.from, to: e.to, label: e.label === 'stage' ? undefined : e.label })))
   const legend = [
-    { group: 'workload', label: 'Job' },
-    { group: 'network', label: 'Reusable / child pipeline' },
-    { group: 'config', label: 'Deployment' },
-    { group: 'scaling', label: 'Manual' },
+    { group: 'workload', label: 'Job', icon: Play },
+    { group: 'network', label: 'Reusable / child pipeline', icon: Link },
+    { group: 'config', label: 'Deployment', icon: Upload },
+    { group: 'scaling', label: 'Manual', icon: Hand },
   ]
+  // The icon on a job's tile in the graph, by its colour group.
+  const jobIcon: Record<string, Component> = { workload: Play, network: Link, config: Upload, scaling: Hand, other: Link }
 
   function caption(j: CIJob): string {
     const parts: string[] = []
@@ -310,7 +317,7 @@
           <EmptyState icon={GitBranch} title="No jobs" description={loaded.kind === 'template' ? 'This file is a template: open a pipeline that uses it.' : 'Nothing in this file runs as a job.'} />
         {:else if view === 'graph'}
           <div class="graph">
-            <Graph nodes={graphNodes} edges={graphEdges} label="Jobs of {loaded.file} in execution order" {legend} selected={selectedId} missingNode="a template, not a job" onselect={(id) => (selectedId = id)} />
+            <Graph nodes={graphNodes} edges={graphEdges} label="Jobs of {loaded.file} in execution order" {legend} selected={selectedId} solidEdge="runs after" missingNode="a template, not a job" onselect={(id) => (selectedId = id)} />
           </div>
         {:else}
           <div class="stages">
