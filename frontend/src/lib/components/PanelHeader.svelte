@@ -14,11 +14,13 @@
     title: string
     /** Under the title: muted facts, badges. */
     meta?: Snippet
+    /** Beside the title: a tool's choices (its sub-tabs, a mode). */
+    controls?: Snippet
     /** On the right: status and buttons. */
     actions?: Snippet
   }
 
-  let { icon, lead, title, meta, actions }: Props = $props()
+  let { icon, lead, title, meta, controls, actions }: Props = $props()
 </script>
 
 <header class="panel-header dotted">
@@ -27,6 +29,7 @@
     <h1 class="title" {title}>{title}</h1>
     {#if meta}<div class="meta">{@render meta()}</div>{/if}
   </div>
+  {#if controls}<div class="controls">{@render controls()}</div>{/if}
   <div class="spacer"></div>
   {#if actions}<div class="actions">{@render actions()}</div>{/if}
 </header>
@@ -71,6 +74,14 @@
     min-width: 0;
     font-size: var(--fs-sm);
     color: var(--fg-1);
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-2) var(--s-3);
+    min-width: 0;
+    margin-left: var(--s-3);
   }
   .spacer {
     flex: 1;

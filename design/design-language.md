@@ -298,6 +298,27 @@ change to this file and `tokens.css` together.
   `SegmentedControl`. Markdown: headings in the text colour, colour in
   the grounds. Mermaid: a grid behind, zoom at the bottom right, Copy
   SVG and PNG (drawn in the page) in the file's header.
+- **Logs** (3.12.0). The Log viewer: a strip of the tab's files as
+  chips in hues of their own (the run's status teal), then on Entries
+  the log at a glance on the tool's wash (counts, level badges, jumps
+  to the first error, the top groups and silences; the chart beside
+  it), the search with its level and fold choices, and the views as a
+  solid `SegmentedControl` with counts. Entries are rows on a pane
+  with a mark for highlights and pins and a level badge; the entry
+  opens in a pane edged in its level's colour. Errors and Fields keep
+  the search (it filters them); the other views give its room to
+  their own parts, and the files strip says the log's size, span and
+  trouble in a line. Steps: the run's phase and how its steps went as
+  cards, then a timeline table with a bar per step in its phase's
+  colour and why a failed one failed under it. Fields: a table (type,
+  filled, distinct) beside the picked field's values. Pins: where they
+  sit on the run's volume, then a card per pin in a hue of its own.
+  Compare: the runs' numbers as paired bars (this run the tool's
+  colour, the other cyan, grey with tool colours off), the first
+  difference on each side, then the differences. The Ansible log: the
+  verdict and a card per outcome split by host, the tasks with a
+  duration bar each, the selection in a pane edged in its status's
+  colour with a card per host.
 - **A view that is drawn again and fails** keeps what it showed and
   says so (`ErrorNote` at the top of its side panel, with Try again);
   a first load that fails is an `EmptyState` with Try again.
@@ -319,7 +340,7 @@ Build once in `frontend/src/lib/components` and reuse:
 | `ThreePanes` | Side · main · detail, each resizable: the frame of the lens views. Framed panes (`--bg-2`, `--r-lg`) on `--bg-1`, the gap between them the handle; main and detail lined 3 px along the top in the tool's colour, `detailTool` for the details' own (`detailStatus` keeps a status colour with tool colours off) |
 | `LensGrid` | A lens on `ThreePanes` with its shared parts: side sections that fold, `.lead`, `.note`, `dl` value rows (edge to edge in the details), `.bar` (a pane's header strip), `.tbl`, `.trow`, `.tag`, `.params`, `.block` (code), `.hcard` (a card in a hue) |
 | `DetailHead` | The top of a details pane: a solid small `Tile` in what is selected's colour, its name (a button when it opens where it is written), then badges |
-| `PanelHeader` | The strip at the top of a view: its icon on a solid `lg` `Tile` (or `lead`, a file-type logo), the title with `meta` under it, `actions` on the right. On `--tool-wash`, dotted towards the right (`.dotted` in global.css: the tool's colour, gone with tool colours off). Every view but the file view uses it; the file view's breadcrumb strip has the same ground |
+| `PanelHeader` | The strip at the top of a view: its icon on a solid `lg` `Tile` (or `lead`, a file-type logo), the title with `meta` under it, `controls` beside it (a tool's sub-tabs or mode), `actions` on the right. On `--tool-wash`, dotted towards the right (`.dotted` in global.css: the tool's colour, gone with tool colours off). Every view but the file view uses it; the file view's breadcrumb strip has the same ground |
 | `Menu` | A button that opens a menu of named actions: the "…" at the end of a toolbar, for what doesn't earn a button. One main action per view as a button, the rest here |
 | `foldSections` (lib/actions) | On the side panel of a lens view: each `section > h3` folds (remembered per view), and Problems comes first when it has any |
 | `TreeView` | File trees and outlines; keyboard pattern, windowed over 300 rows |
@@ -390,21 +411,25 @@ them when it changes, and rename the SVG if browser tabs keep the old one.
   (`$effect(() => active && commands.register([...]))`, or
   `toolCommands` for tools). Shortcuts via `shortcut()`; add them to
   `ShortcutsDialog` and `docs/shortcuts.html`.
-- **Tools.** One page: title and toolbar, input left, output right
+- **Tools.** One page: the tool's `PanelHeader` (its tile and title,
+  `meta` under it, its choices such as sub-tabs as `controls` beside
+  the title, actions on the right), its work tabs edge to edge under
+  it when it keeps several, then input left, output right
   (`ToolLayout`, `InputPane`, `Pane`) when the input can be a document;
-  the two resize, and a button at the end of the toolbar puts the
+  the two resize, and a button at the end of the header puts the
   input over the output instead (remembered per tool,
   `features/shared/panes.svelte.ts`: auto, or always side by side or
   stacked). Under 760 px of room or in a narrow window auto stacks
-  them, and the toolbar puts its controls on a second row with a
-  soft Beside · Stacked choice. The output pane is `TextOutput`
+  them, and the header's controls move to a strip under it with a
+  soft Beside · Stacked choice. A tool that draws strips of its own
+  (the Log viewer) takes the body edge to edge (`flush`). The output pane is `TextOutput`
   (`OutputPane` is the same, fed from a transform session).
   When it is a value or a small form (a timestamp, a cron expression,
   generator options), one column instead (`ToolLayout` `body`,
   `LineInput`, `Pane grow={false}`): the input on top, answers below,
   each as tall as its content. A tool with sub-tabs lists them in
-  `lib/tools.ts` (`tabs`), shows them as a `SegmentedControl` first in its
-  toolbar (`ToolTabs`) and renders through `TabbedTool`, which mounts a
+  `lib/tools.ts` (`tabs`), shows them as a `SegmentedControl` first among
+  its header's controls (`ToolTabs`) and renders through `TabbedTool`, which mounts a
   sub-tab when first shown and keeps it; the last sub-tab is remembered,
   and Home and the palette list each one by name. Requests go through
   `Job` / `TextJob` (newest answer wins, debounced while typing). One

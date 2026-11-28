@@ -97,7 +97,7 @@
     border-radius: var(--r-sm);
   }
   .leaf:hover {
-    background: var(--bg-2);
+    background: var(--bg-3);
   }
   .key {
     max-width: 260px;

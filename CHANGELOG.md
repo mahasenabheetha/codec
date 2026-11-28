@@ -43,6 +43,34 @@ All notable changes to codec are documented here. The format follows
   cards. Ansible's steps show each task's kind and module, and a
   variable's precedence is a ladder with the definition that wins at
   the top.
+- **Tool headers.** Every tool starts with the same header as the
+  views: its icon on a tile, its name with a line on what it does, its
+  choices (such as sub-tabs) beside the name and its buttons on the
+  right. Work tabs run edge to edge under it.
+- **Log viewer.** The files are chips in colours of their own. On
+  Entries, the log at a glance sits on the tool's colour: the counts,
+  a badge per level, jumps to the first error, the top groups and the
+  silences, with the chart beside it. Then the search, with the level
+  and the folding beside it, and the views as tabs with counts. Rows
+  have a level badge, and the entry opens in a pane edged in its
+  level's colour. The row of options under the search (around, output,
+  times, lines) starts put away; the sliders button shows it.
+  Errors and Fields keep the search, since it filters them; Steps,
+  Pins and Compare use the room for their own parts, and the files
+  row says the log's size, span, errors and warnings.
+- **Steps, Fields, Pins and Compare.** Steps start with the run's
+  phase, how its steps went and the longest step, then a timeline
+  with each step's bar in its phase's colour and why a failed step
+  failed under it. Fields is a table of each field's type, how often
+  it is filled and how many values it takes, beside the picked
+  field's values as bars. Pins shows where the pins sit in the run,
+  then a card for each. Compare shows each number of the two runs as
+  a pair of bars, the first difference on each side, and the
+  differences in a table.
+- **Ansible log.** The verdict and a card for each outcome (ok,
+  changed, failed, skipped, rescued), its bar split by host; each task
+  has a bar for how long it took; the selected task's pane is edged in
+  its status's colour, with a card per host and a coloured recap.
 
 ## [3.11.0] - 2026-11-27
 

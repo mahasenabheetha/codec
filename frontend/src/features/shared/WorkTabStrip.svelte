@@ -113,9 +113,12 @@
   }
   .tab.on {
     color: var(--fg-0);
-    background: var(--bg-1);
+    background: var(--bg-2);
     border-color: var(--border);
     box-shadow: inset 0 2px 0 color-mix(in oklab, var(--tool-accent, var(--accent)) calc(var(--tint-fill) * 0.7), transparent);
+  }
+  .tab.on .name {
+    font-weight: var(--fw-semibold);
   }
   .tab.bad .label {
     color: var(--err);

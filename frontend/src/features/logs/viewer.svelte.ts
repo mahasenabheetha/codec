@@ -41,8 +41,9 @@ export const prefs = {
   repeats: persisted<RepeatMode>('logs.repeats', 'exact'),
   /** Over time: entries by level, or a lane per step or source. */
   chart: persisted<'levels' | 'lanes'>('logs.chart', 'levels'),
-  /** The row of options under the search box, shown or put away. */
-  options: persisted<boolean>('logs.options', true),
+  /** The row of options under the search box (around, output, times,
+   *  lines), shown or put away; level and folds are in the search's row. */
+  options: persisted<boolean>('logs.options', false),
 }
 
 export type RepeatMode = 'off' | 'exact' | 'similar'

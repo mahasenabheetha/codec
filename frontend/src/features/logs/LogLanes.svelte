@@ -119,12 +119,6 @@
 </div>
 
 <style>
-  .lanes {
-    padding: var(--s-2) var(--s-3) var(--s-1);
-    background: var(--bg-1);
-    border: 1px solid var(--border);
-    border-radius: var(--r-md);
-  }
   .body {
     display: grid;
     grid-template-columns: minmax(80px, 180px) minmax(0, 1fr);
@@ -164,7 +158,7 @@
     fill: var(--bg-2);
   }
   .cell {
-    fill: var(--accent);
+    fill: var(--tool-accent, var(--accent));
     cursor: pointer;
   }
   .cell.w {
@@ -187,8 +181,19 @@
     font-size: var(--fs-xs);
     color: var(--fg-2);
   }
+  .tip,
+  .axis .muted {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .tip {
     color: var(--fg-0);
+  }
+  .axis > span:first-child,
+  .axis > span:last-child {
+    flex: none;
   }
   .tip b {
     font-weight: var(--fw-medium);

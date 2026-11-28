@@ -1,7 +1,9 @@
 <script lang="ts">
   import Layers from '@lucide/svelte/icons/layers'
   import PinIcon from '@lucide/svelte/icons/pin'
+  import Badge from '../../lib/components/Badge.svelte'
   import VirtualList from '../../lib/components/VirtualList.svelte'
+  import { hueVar } from '../../lib/tools'
   import { markError, markPin, markRule, markWarn, type LogRow } from '../../lib/api/logs'
   import { count, firstRule, formatSpan, formatTime, ruleTones } from './format'
   import { marks, textTerms } from './terms'
@@ -38,10 +40,12 @@
   // A query or time range is on: only then is "matching" worth saying.
   const filtering = $derived(!!(viewer.applied.q || viewer.applied.from || viewer.applied.to))
   const timeW = $derived(prefs.time.value === 'relative' ? '92px' : days ? '150px' : '104px')
+  // A mark first (a highlight rule's colour, or a pin), then the cells.
   const template = $derived(
     [
+      '6px',
       ...(timed ? [timeW] : []),
-      '52px',
+      '62px',
       ...(many ? [wrap ? 'minmax(80px, 14%)' : '180px'] : []),
       ...cols.map(() => (wrap ? 'minmax(80px, 16%)' : '160px')),
       wrap ? 'minmax(0, 1fr)' : 'max-content',
@@ -120,11 +124,12 @@
   // A marker's colour: errors first, then pins, highlights, warnings.
   function tone(m: number): string {
     if (m & markError) return 'var(--err)'
-    if (m & markPin) return 'var(--accent)'
+    if (m & markPin) return 'var(--tool-accent, var(--accent))'
     for (let k = 0; k < 4; k++) if (m & (markRule << k)) return ruleTones[k]
     if (m & markWarn) return 'var(--warn)'
     return ''
   }
+  const levelBadge: Record<string, 'err' | 'warn' | 'info' | 'neutral'> = { fatal: 'err', error: 'err', warn: 'warn', info: 'info', debug: 'neutral', trace: 'neutral' }
 </script>
 
 {#snippet text(t: string)}
@@ -136,6 +141,7 @@
     <div class="scroll" role="grid" aria-label="Log entries" aria-rowcount={viewer.rowCount} bind:this={scroller} {onscroll}>
       <div class="inner">
         <div class="head row" role="row">
+          <span></span>
           {#if timed}<span>Time</span>{/if}
           <span>Level</span>
           {#if many}<span>{steps ? 'Step' : 'Source'}</span>{/if}
@@ -145,7 +151,7 @@
         <VirtualList
           bind:this={list}
           count={viewer.rowCount}
-          estimate={wrap ? 40 : 24}
+          estimate={wrap ? 44 : 33}
           windowFrom={0}
           overscan={800}
           onrange={(a, b) => viewer.ensure(a, b)}
@@ -160,21 +166,21 @@
               </div>
             {:else}
               {@const rule = firstRule(r.hl)}
+              {@const pinned = viewer.isPinned(r.i)}
               <button
                 type="button"
                 class="row lv-{r.level || 'none'}"
                 class:ctx={r.kind === 'context' || (!!r.n && r.n > 1 && !r.matches && filtering)}
                 class:fold={r.kind === 'output'}
                 class:sel={viewer.selectedPos === pos || (viewer.selectedPos === null && viewer.selected === r.i)}
-                class:hl={rule >= 0}
-                style:--hl={rule >= 0 ? ruleTones[rule] : null}
                 role="row"
                 data-pos={pos}
                 onclick={() => pick(r, pos)}
               >
+                <span class="mark" style:background={rule >= 0 ? ruleTones[rule] : pinned ? 'var(--tool-accent)' : null}></span>
                 {#if timed}<span class="time">{formatTime(r.time, prefs.time.value, start, days)}</span>{/if}
-                <span class="level">{r.level || ''}</span>
-                {#if many}<span class="src" title={r.source}>{(steps && r.step) || r.source || ''}</span>{/if}
+                <span class="level">{#if r.level && r.kind !== 'output'}<Badge tone={levelBadge[r.level] ?? 'neutral'} solid={r.level === 'fatal'}>{r.level.toUpperCase()}</Badge>{/if}</span>
+                {#if many}<span class="src hued" style:--tool={hueVar('teal')} title={r.source}>{(steps && r.step) || r.source || ''}</span>{/if}
                 {#each cols as c (c)}<span class="col" title={r.cols?.[c]}>{@render text(r.cols?.[c] ?? '')}</span>{/each}
                 {#if r.kind === 'output'}
                   <span class="msg">
@@ -188,8 +194,8 @@
                     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
                     <span
                       class="pin"
-                      class:on={viewer.isPinned(r.i)}
-                      title={viewer.isPinned(r.i) ? 'Unpin (P)' : 'Pin this entry (P)'}
+                      class:on={pinned}
+                      title={pinned ? 'Unpin (P)' : 'Pin this entry (P)'}
                       onclick={(e) => {
                         e.stopPropagation()
                         viewer.togglePin(r.i, r)
@@ -246,9 +252,10 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
-    background: var(--bg-1);
+    background: var(--bg-2);
     border: 1px solid var(--border);
-    border-radius: var(--r-md);
+    border-top: 3px solid var(--tool-accent, var(--accent));
+    border-radius: var(--r-lg);
     overflow: hidden;
   }
   .body {
@@ -270,47 +277,58 @@
   .wrap .inner {
     width: 100%;
   }
+  /* Cells on the first line of a row, whatever wraps below it: a line
+     as tall as a level's badge. */
   .row {
     display: grid;
     grid-template-columns: var(--cols);
     gap: var(--s-3);
-    align-items: baseline;
+    align-items: start;
     width: 100%;
-    min-height: 24px;
-    padding: 3px var(--s-3);
+    min-height: var(--control-h);
+    padding: var(--s-1) var(--s-3) var(--s-1) var(--s-2);
     font-family: var(--font-mono);
     font-size: var(--fs-sm);
-    line-height: 18px;
+    line-height: 20px;
     text-align: left;
     color: var(--fg-0);
     background: none;
     border: none;
-    border-left: 2px solid transparent;
+    border-bottom: 1px solid var(--border);
   }
   button.row:hover {
-    background: var(--bg-2);
+    background: var(--bg-3);
   }
-  button.row.hl {
-    border-left-color: var(--hl);
-    box-shadow: inset 3px 0 0 var(--hl);
-  }
+  /* Selected: soft in its level's colour (an error's red), else the tool's. */
   button.row.sel {
-    background: var(--accent-soft);
-    border-left-color: var(--accent);
+    background: color-mix(in srgb, var(--lv, var(--tool-accent, var(--accent))) var(--soft), transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lv, var(--tool-accent, var(--accent))) 45%, transparent);
+  }
+  .mark {
+    align-self: stretch;
+    min-height: 18px;
+    border-radius: 3px;
   }
   .head {
     position: sticky;
     top: 0;
     z-index: 1;
+    align-items: center;
+    min-height: 0;
+    padding-block: var(--s-2);
     font-family: var(--font-ui);
     font-size: var(--fs-xs);
     font-weight: var(--fw-semibold);
+    letter-spacing: 0.06em;
+    line-height: var(--lh);
+    text-transform: uppercase;
     color: var(--fg-2);
-    background: var(--bg-1);
-    border-bottom: 1px solid var(--border);
+    background: var(--bg-2);
   }
   .hint {
     font-weight: var(--fw-regular);
+    letter-spacing: 0;
+    text-transform: none;
   }
   .row > span {
     min-width: 0;
@@ -334,29 +352,14 @@
     color: var(--fg-2);
   }
   .level {
-    font-size: var(--fs-xs);
-    text-transform: uppercase;
-    color: var(--fg-2);
-  }
-  .lv-fatal .level,
-  .lv-error .level {
-    color: var(--err);
-    font-weight: var(--fw-semibold);
+    display: flex;
   }
   .lv-fatal,
   .lv-error {
-    background: var(--err-soft);
+    --lv: var(--err);
   }
-  button.row.lv-fatal:hover,
-  button.row.lv-error:hover {
-    background: color-mix(in srgb, var(--err) 20%, var(--bg-2));
-  }
-  .lv-warn .level {
-    color: var(--warn);
-    font-weight: var(--fw-semibold);
-  }
-  .lv-info .level {
-    color: var(--info);
+  .lv-warn {
+    --lv: var(--warn);
   }
   .lv-debug .msg,
   .lv-trace .msg {
@@ -364,21 +367,16 @@
   }
   /* Fatal is more than an error: a solid label and a firmer ground.
      Trace is less than debug: its whole line is muted (3.10.2). */
-  .lv-fatal .level {
-    justify-self: start;
-    padding: 0 var(--s-1);
-    color: var(--bg-0);
-    background: var(--err);
-    border-radius: var(--r-sm);
-  }
   .lv-fatal {
-    background: color-mix(in srgb, var(--err) 24%, transparent);
+    background: var(--err-soft);
   }
-  .lv-trace .msg,
-  .lv-trace .level {
+  .lv-trace .msg {
     color: var(--fg-2);
   }
-  .src,
+  .src {
+    font-family: var(--font-ui);
+    color: var(--tool-ink);
+  }
   .col {
     color: var(--fg-1);
   }
@@ -396,10 +394,21 @@
     padding: 1px var(--s-3);
     font-family: var(--font-ui);
     font-size: var(--fs-xs);
+    font-style: italic;
     color: var(--fg-2);
-    background: var(--bg-0);
-    border-top: 1px dashed var(--border);
+    background: var(--bg-1);
     border-bottom: 1px dashed var(--border);
+  }
+  /* Folded output: a lower row on the pane's ground, in italics. */
+  button.row.fold {
+    min-height: 0;
+    padding-block: 2px;
+    font-style: italic;
+    color: var(--fg-2);
+    background: var(--bg-1);
+  }
+  button.row.fold:hover {
+    background: var(--bg-3);
   }
   .badge {
     display: inline-block;
@@ -439,7 +448,7 @@
     opacity: 1 !important;
   }
   .pin.on {
-    color: var(--accent);
+    color: var(--tool-accent, var(--accent));
     opacity: 1;
   }
   .fold .preview {
@@ -473,8 +482,8 @@
   .marks {
     position: relative;
     flex: none;
-    width: 12px;
-    background: var(--bg-0);
+    width: 10px;
+    background: var(--bg-1);
     border-left: 1px solid var(--border);
     cursor: pointer;
   }
@@ -482,17 +491,17 @@
     position: absolute;
     left: 2px;
     right: 2px;
-    height: 3px;
-    border-radius: 1px;
+    height: 4px;
+    border-radius: 2px;
   }
   .where {
     position: absolute;
     left: 0;
     right: 0;
     min-height: 4px;
-    background: var(--accent-soft);
-    border-top: 1px solid var(--accent);
-    border-bottom: 1px solid var(--accent);
+    background: var(--tool-accent-soft, var(--accent-soft));
+    border-top: 1px solid var(--tool-accent, var(--accent));
+    border-bottom: 1px solid var(--tool-accent, var(--accent));
     pointer-events: none;
   }
 </style>

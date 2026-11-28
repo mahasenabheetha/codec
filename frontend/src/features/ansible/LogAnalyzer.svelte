@@ -7,13 +7,16 @@
   import CircleMinus from '@lucide/svelte/icons/circle-minus'
   import CircleX from '@lucide/svelte/icons/circle-x'
   import LifeBuoy from '@lucide/svelte/icons/life-buoy'
-  import Play from '@lucide/svelte/icons/play'
+  import ScrollText from '@lucide/svelte/icons/scroll-text'
   import SquareTerminal from '@lucide/svelte/icons/square-terminal'
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert'
   import Badge from '../../lib/components/Badge.svelte'
+  import Card from '../../lib/components/Card.svelte'
   import SearchInput from '../../lib/components/SearchInput.svelte'
   import SegmentedControl from '../../lib/components/SegmentedControl.svelte'
   import Select from '../../lib/components/Select.svelte'
-  import type { LogAnalysis } from '../../lib/api/ansiblelog'
+  import Tile from '../../lib/components/Tile.svelte'
+  import type { LogAnalysis, LogRecap } from '../../lib/api/ansiblelog'
   import LogDetail from './LogDetail.svelte'
   import { duration, taskShown, type LogFilter, type LogSelection, type LogState } from './log.svelte'
 
@@ -69,7 +72,7 @@
   })
 
   // --- windowing ---
-  const ROW = 26
+  const ROW = 36
   let list = $state<HTMLDivElement>()
   let scrollTop = $state(0)
   let height = $state(400)
@@ -132,17 +135,41 @@
     rescued: LifeBuoy,
     skipping: CircleMinus,
   }
-  const counts = $derived(
-    [
-      { n: s.failed, label: 'failed', tone: 'err' },
-      { n: s.unreachable, label: 'unreachable', tone: 'err' },
-      { n: s.changed, label: 'changed', tone: 'warn' },
-      { n: s.ok, label: 'ok', tone: 'ok' },
-      { n: s.skipped, label: 'skipped', tone: 'neutral' },
-      { n: s.rescued, label: 'rescued', tone: 'accent' },
-      { n: s.ignored, label: 'ignored', tone: 'neutral' },
-    ].filter((c) => c.n > 0) as { n: number; label: string; tone: 'err' | 'warn' | 'ok' | 'neutral' | 'accent' }[],
+  // The run in numbers: a card for each outcome, its bar split by host
+  // (from the recaps). Unreachable and ignored only when there are some.
+  type Key = 'ok' | 'changed' | 'failed' | 'unreachable' | 'skipped' | 'rescued' | 'ignored'
+  const perHost = $derived.by(() => {
+    const m = new Map<string, LogRecap>()
+    for (const b of analysis.blocks) {
+      for (const r of b.run?.recap ?? []) {
+        const h = m.get(r.host) ?? { host: r.host, ok: 0, changed: 0, unreachable: 0, failed: 0, skipped: 0, rescued: 0, ignored: 0 }
+        for (const k of ['ok', 'changed', 'unreachable', 'failed', 'skipped', 'rescued', 'ignored'] as Key[]) h[k] += r[k]
+        m.set(r.host, h)
+      }
+    }
+    return [...m.values()]
+  })
+  const stats = $derived(
+    (
+      [
+        { key: 'ok', tone: 'ok', icon: CircleCheck },
+        { key: 'changed', tone: 'warn', icon: CircleDot },
+        { key: 'failed', tone: 'err', icon: CircleX },
+        { key: 'unreachable', tone: 'err', icon: CircleAlert },
+        { key: 'skipped', tone: 'info', icon: CircleMinus },
+        { key: 'rescued', tone: 'accent', icon: LifeBuoy },
+        { key: 'ignored', tone: 'neutral', icon: CircleDashed },
+      ] as { key: Key; tone: 'ok' | 'warn' | 'err' | 'info' | 'accent' | 'neutral'; icon: typeof CircleCheck }[]
+    ).filter((c) => s[c.key] > 0 || !['unreachable', 'ignored'].includes(c.key)),
   )
+  const hostNames = $derived(perHost.length > 3 ? `${perHost.slice(0, 3).map((h) => h.host).join(' · ')} +${perHost.length - 3}` : perHost.map((h) => h.host).join(' · '))
+  const VerdictIcon = $derived(verdictTone === 'err' ? CircleX : verdictTone === 'warn' ? TriangleAlert : verdictTone === 'ok' ? CircleCheck : ScrollText)
+  const status = $derived(verdictTone === 'neutral' ? undefined : verdictTone)
+
+  // The filter's counts, and the longest task for the duration bars.
+  const allTasks = $derived(analysis.blocks.flatMap((b) => b.run?.plays.flatMap((p) => p.tasks) ?? []))
+  const shownBy = (f: LogFilter) => allTasks.filter((t) => taskShown(t, f, '', '')).length
+  const longest = $derived(Math.max(1, ...allTasks.map((t) => t.durationMs ?? 0)))
   const hosts = $derived([{ value: '', label: 'All hosts' }, ...s.hosts.map((h) => ({ value: h, label: h }))])
 </script>
 
@@ -150,12 +177,13 @@
   <div class="side">
     <div class="tools">
       <SegmentedControl
+        soft
         label="Show"
         options={[
-          { value: 'failed', label: 'Failed', title: 'Failed, unreachable, rescued or ignored tasks, and output with errors' },
-          { value: 'changed', label: 'Changed' },
-          { value: 'skipped', label: 'Skipped' },
-          { value: 'all', label: 'All' },
+          { value: 'failed', label: 'Failed', count: shownBy('failed'), countTone: 'err', title: 'Failed, unreachable, rescued or ignored tasks, and output with errors' },
+          { value: 'changed', label: 'Changed', count: shownBy('changed') },
+          { value: 'skipped', label: 'Skipped', count: shownBy('skipped') },
+          { value: 'all', label: 'All', count: allTasks.length },
         ]}
         bind:value={logs.filter}
         onchange={(v: LogFilter) => (logs.filter = v)}
@@ -197,22 +225,23 @@
               <SquareTerminal size={14} />
               <span class="name muted">Other output{b.title ? ` · ${b.title}` : ''}</span>
               <span class="meta">{b.to - b.from + 1} lines</span>
-              {#if b.errors}<span class="err-count">{b.errors}</span>{/if}
+              {#if b.errors}<Badge tone="err">{b.errors}</Badge>{/if}
             {:else if r.type === 'run'}
               {@const run = b.run!}
-              <Play size={13} />
-              <span class="name">Run {r.n}{run.playbook ? ` · ${run.playbook}` : ''}</span>
-              <span class="meta">{duration(run.durationMs)}</span>
               <span class="dot {run.status}" title={run.status}></span>
+              <span class="name">Run {r.n}{run.playbook ? ` · ${run.playbook}` : ''}</span>
+              <span class="meta mono">{duration(run.durationMs)}</span>
             {:else if r.type === 'play'}
-              <span class="name play">PLAY {b.run!.plays[r.play].name || '(no name)'}</span>
+              <span class="name play">Play · {b.run!.plays[r.play].name || '(no name)'}</span>
             {:else}
               {@const t = b.run!.plays[r.play].tasks[r.task]}
               {@const Icon = icons[t.status] ?? CircleCheck}
               <span class="ic {t.status}"><Icon size={14} /></span>
-              <span class="name">{#if t.handler}<span class="tag">handler</span>{/if}{#if t.role}<span class="role">{t.role} :&nbsp;</span>{/if}{t.name}</span>
-              {#if t.results.length > 1}<span class="meta">{t.results.length}</span>{/if}
-              <span class="meta">{duration(t.durationMs)}</span>
+              <span class="name">{#if t.role}<span class="role">{t.role} :&nbsp;</span>{/if}{t.name}</span>
+              {#if t.handler}<Badge>handler</Badge>{/if}
+              {#if t.results.length > 1}<span class="meta" title="{t.results.length} results">×{t.results.length}</span>{/if}
+              {#if t.durationMs}<span class="took {t.status}"><i style:width="{(t.durationMs / longest) * 100}%"></i></span>{/if}
+              <span class="meta mono dur">{duration(t.durationMs)}</span>
             {/if}
           </div>
         {/each}
@@ -230,17 +259,33 @@
 
 <div class="analyzer">
   <div class="summary" role="status">
-    <Badge tone={verdictTone} solid>{headline}</Badge>
-    <span class="facts">
-      {s.runs}
-      {s.runs === 1 ? 'run' : 'runs'} · {s.hosts.length}
-      {s.hosts.length === 1 ? 'host' : 'hosts'} · {s.tasks} tasks{#if s.durationMs}&nbsp;· {duration(s.durationMs)}{/if}
-    </span>
-    {#each counts as c (c.label)}<Badge tone={c.tone}>{c.n} {c.label}</Badge>{/each}
-    {#if s.otherErrors}
-      <button type="button" class="link" onclick={() => (logs.filter = 'failed')}>{s.otherErrors} error {s.otherErrors === 1 ? 'line' : 'lines'} outside Ansible</button>
-    {/if}
-    {#if s.verdict}<span class="verdict {verdictTone}">{s.verdict}</span>{/if}
+    <Card hue {status} class="verdict-card">
+      <Tile icon={VerdictIcon} size="xl" solid {status} />
+      <div class="stack">
+        <span class="head"><Badge tone={verdictTone} solid>{headline}</Badge></span>
+        <span class="facts">
+          {s.runs}
+          {s.runs === 1 ? 'run' : 'runs'} · {s.hosts.length}
+          {s.hosts.length === 1 ? 'host' : 'hosts'} · {s.tasks} tasks{#if s.durationMs}&nbsp;· {duration(s.durationMs)}{/if}
+        </span>
+        {#if s.otherErrors}
+          <button type="button" class="link" onclick={() => (logs.filter = 'failed')}>{s.otherErrors} error {s.otherErrors === 1 ? 'line' : 'lines'} outside Ansible</button>
+        {/if}
+        {#if s.verdict}<span class="verdict {verdictTone}">{s.verdict}</span>{/if}
+      </div>
+    </Card>
+    {#each stats as c (c.key)}
+      <Card class="stat {c.tone}">
+        <span class="stat-h"><Tile icon={c.icon} size="sm" status={c.tone === 'accent' || c.tone === 'neutral' ? undefined : c.tone} /><span class="cap">{c.key}</span></span>
+        <span class="big">{s[c.key]}</span>
+        {#if perHost.length}
+          <span class="split">
+            {#each perHost as h, k (h.host)}<i title="{h.host}: {h[c.key]}" style:flex={Math.max(h[c.key], 0.2)} style:opacity={h[c.key] ? (k % 2 ? 0.55 : 1) : 0.2}></i>{/each}
+          </span>
+          <span class="hosts">{hostNames}</span>
+        {/if}
+      </Card>
+    {/each}
   </div>
   <div class="body">
     {@render outline()}
@@ -255,25 +300,112 @@
     container-type: inline-size;
     display: flex;
     flex-direction: column;
-    gap: var(--s-2);
+    gap: var(--s-3);
   }
   .summary {
+    flex: none;
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
     gap: var(--s-2);
-    padding: var(--s-2) var(--s-3);
     font-size: var(--fs-sm);
-    background: var(--bg-1);
-    border: 1px solid var(--border);
-    border-radius: var(--r-md);
+  }
+  .summary > :global(.card) {
+    flex: 1 1 104px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-1);
+    padding: var(--s-3);
+  }
+  .summary > :global(.verdict-card) {
+    flex: 1.6 1 280px;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--s-4);
+  }
+  .stack {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 0;
+  }
+  .head {
+    display: inline-flex;
   }
   .facts {
-    color: var(--fg-1);
+    font-weight: var(--fw-semibold);
+    color: var(--fg-0);
   }
   .verdict {
-    flex-basis: 100%;
+    font-size: var(--fs-xs);
     color: var(--fg-1);
+  }
+  .stat-h {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+  }
+  .cap {
+    font-size: var(--fs-xs);
+    font-weight: var(--fw-semibold);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--fg-2);
+  }
+  .big {
+    font-size: var(--fs-2xl);
+    font-weight: var(--fw-semibold);
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+    color: var(--st, var(--fg-1));
+  }
+  :global(.stat.accent) .big {
+    color: var(--tool-ink);
+  }
+  .split {
+    display: flex;
+    gap: 2px;
+  }
+  .split i {
+    height: var(--s-1);
+    background: var(--st, var(--fg-2));
+    border-radius: var(--r-full);
+  }
+  :global(.stat.accent) .split i {
+    background: var(--tool-accent);
+  }
+  .hosts {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-xs);
+    color: var(--fg-2);
+  }
+  /* Beside the input the numbers fit on one line under the verdict,
+     leaving the height to the tasks. */
+  @container (max-width: 720px) {
+    .summary > :global(.card:not(.verdict-card)) {
+      flex: 1 1 64px;
+      padding: var(--s-2);
+    }
+    .summary > :global(.verdict-card) {
+      flex-basis: 100%;
+      padding: var(--s-3);
+    }
+    .big {
+      font-size: var(--fs-xl);
+    }
+    .split,
+    .hosts,
+    .stat-h > :global(.tile) {
+      display: none;
+    }
+    .stat-h .cap {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
   }
   .verdict.warn {
     color: var(--warn);
@@ -286,8 +418,8 @@
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: minmax(240px, 40%) minmax(0, 1fr);
-    gap: var(--s-2);
+    grid-template-columns: minmax(240px, 55fr) minmax(0, 45fr);
+    gap: var(--s-3);
   }
   @container (max-width: 720px) {
     .body {
@@ -298,26 +430,23 @@
   .detail-pane {
     min-height: 0;
     min-width: 0;
-    background: var(--bg-1);
-    border: 1px solid var(--border);
-    border-radius: var(--r-md);
-    overflow: hidden;
   }
   .side {
     height: 100%;
     display: flex;
     flex-direction: column;
     min-width: 0;
-    background: var(--bg-1);
+    background: var(--bg-2);
     border: 1px solid var(--border);
-    border-radius: var(--r-md);
+    border-top: 3px solid var(--tool-accent);
+    border-radius: var(--r-lg);
     overflow: hidden;
   }
   .tools {
     display: flex;
     flex-direction: column;
     gap: var(--s-2);
-    padding: var(--s-2);
+    padding: var(--s-2) var(--s-3);
     border-bottom: 1px solid var(--border);
   }
   .row2 {
@@ -345,39 +474,83 @@
     position: absolute;
     left: 0;
     right: 0;
-    height: 26px;
+    height: 36px;
     display: flex;
     align-items: center;
     gap: var(--s-2);
-    padding: 0 var(--s-2) 0 var(--s-5);
+    padding: 0 var(--s-3) 0 var(--s-5);
     font-size: var(--fs-sm);
     color: var(--fg-1);
     white-space: nowrap;
+    border-bottom: 1px solid var(--border);
     cursor: pointer;
   }
   .item:hover {
-    background: var(--bg-2);
+    background: var(--bg-3);
   }
   .item.on {
     color: var(--fg-0);
-    background: var(--accent-soft);
+    background: var(--tool-accent-soft);
   }
   .item.run,
   .item.other {
-    padding-left: var(--s-2);
+    padding-left: var(--s-3);
   }
   .item.run {
     font-weight: var(--fw-semibold);
     color: var(--fg-0);
-    border-top: 1px solid var(--border);
+    background: var(--bg-1);
+  }
+  .item.run.on {
+    background: var(--tool-accent-soft);
   }
   .item.play {
     padding-left: var(--s-3);
+    border-bottom: none;
+    cursor: default;
+  }
+  .item.play:hover {
+    background: none;
+  }
+  .play {
     font-size: var(--fs-xs);
     font-weight: var(--fw-semibold);
-    letter-spacing: 0.04em;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
     color: var(--fg-2);
-    cursor: default;
+  }
+  .took {
+    position: relative;
+    flex: none;
+    width: 96px;
+    height: var(--s-1);
+    overflow: hidden;
+    background: var(--bg-4);
+    border-radius: var(--r-full);
+  }
+  .took i {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: var(--ok);
+    border-radius: var(--r-full);
+  }
+  .took.changed i {
+    background: var(--warn);
+  }
+  .took.failed i,
+  .took.unreachable i,
+  .took.unfinished i {
+    background: var(--err);
+  }
+  .took.rescued i {
+    background: var(--tool-accent);
+  }
+  .took.skipping i {
+    background: var(--fg-2);
+  }
+  .dur {
+    min-width: 44px;
+    text-align: right;
   }
   .name {
     flex: 1;
@@ -388,32 +561,17 @@
   .role {
     color: var(--fg-2);
   }
-  .tag {
-    margin-right: var(--s-1);
-    padding: 0 4px;
-    font-size: var(--fs-xs);
-    color: var(--fg-2);
-    border: 1px solid var(--border);
-    border-radius: var(--r-sm);
-  }
   .meta {
     flex: none;
     font-size: var(--fs-xs);
     color: var(--fg-2);
     font-variant-numeric: tabular-nums;
   }
+  .mono {
+    font-family: var(--font-mono);
+  }
   .muted {
     color: var(--fg-2);
-  }
-  .err-count {
-    flex: none;
-    min-width: 18px;
-    padding: 0 5px;
-    font-size: var(--fs-xs);
-    text-align: center;
-    color: var(--err);
-    background: var(--err-soft);
-    border-radius: 9px;
   }
   .ic {
     display: grid;
@@ -429,7 +587,7 @@
     color: var(--err);
   }
   .ic.rescued {
-    color: var(--accent);
+    color: var(--tool-accent);
   }
   .ic.skipping {
     color: var(--fg-2);

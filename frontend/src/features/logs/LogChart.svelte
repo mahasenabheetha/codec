@@ -29,7 +29,7 @@
 
   let { histogram, overview = null, range = {}, mode, start, onrange, onclear }: Props = $props()
 
-  const H = 64
+  const H = 72
   const FLOOR = 3 // px: the least a warning's or an error's part of a bar gets
   let width = $state(600)
   let el = $state<HTMLDivElement>()
@@ -51,6 +51,8 @@
   const totals = $derived(hist.buckets.map((b) => b.reduce((a, c) => a + c, 0)))
   const peak = $derived(Math.max(1, ...totals))
   const bw = $derived(n ? width / n : 0)
+  // Bars apart by a gap when there is room for one.
+  const gap = $derived(bw > 8 ? 3 : 1)
   const serious = (lv: string) => lv === 'warn' || lv === 'error' || lv === 'fatal'
   // Draw order bottom to top: none, trace … fatal.
   const stack = $derived(
@@ -141,10 +143,10 @@
       {#each stack as bars, i (i)}
         {#each bars as b (b.lv)}
           {#if b.h > 0}
-            <rect x={i * bw + 0.5} y={b.y} width={Math.max(bw - 1, 1)} height={b.h} fill={levelTone[b.lv]} />
+            <rect x={i * bw + gap / 2} y={b.y} width={Math.max(bw - gap, 1)} height={b.h} rx="1" fill={levelTone[b.lv]} class:quiet={b.lv === 'info'} />
             <!-- Fatal is an error with a cap, so the two are told apart
                  without a colour of their own. -->
-            {#if b.lv === 'fatal'}<rect class="cap" x={i * bw + 0.5} y={b.y} width={Math.max(bw - 1, 1)} height="2" />{/if}
+            {#if b.lv === 'fatal'}<rect class="cap" x={i * bw + gap / 2} y={b.y} width={Math.max(bw - gap, 1)} height="2" />{/if}
           {/if}
         {/each}
       {/each}
@@ -181,18 +183,17 @@
       <span>{label(n)}</span>
     {/if}
   </div>
-  <p class="hint">{windowed ? 'The whole log, with the range you picked; drag for another, × for all of it' : 'Drag to pick a time range'}</p>
 </div>
 
 <style>
-  .chart {
-    padding: var(--s-2) var(--s-3) var(--s-1);
-    background: var(--bg-1);
-    border: 1px solid var(--border);
-    border-radius: var(--r-md);
-  }
+  /* On the overview's wash, unframed: a line under the bars, the time
+     axis below it. */
   .plot {
     position: relative;
+    border-bottom: 1px solid var(--border-strong);
+  }
+  .quiet {
+    fill-opacity: 0.75;
   }
   svg {
     display: block;
@@ -215,7 +216,7 @@
   }
   /* Outside the range picked: dimmed; the range itself: a frame. */
   .out {
-    fill: var(--bg-1);
+    fill: var(--tool-wash, var(--bg-1));
     opacity: 0.72;
   }
   .win {
@@ -230,7 +231,7 @@
     padding: 0 var(--s-1);
     font-size: var(--fs-xs);
     color: var(--fg-2);
-    background: color-mix(in srgb, var(--bg-1) 80%, transparent);
+    background: color-mix(in srgb, var(--tool-wash, var(--bg-1)) 80%, transparent);
     border-radius: var(--r-sm);
     pointer-events: none;
   }
@@ -280,11 +281,5 @@
   }
   .warn {
     color: var(--warn);
-  }
-  .hint {
-    margin: 2px 0 0;
-    text-align: center;
-    font-size: var(--fs-xs);
-    color: var(--fg-2);
   }
 </style>

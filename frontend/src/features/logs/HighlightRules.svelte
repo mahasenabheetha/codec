@@ -1,8 +1,9 @@
 <script lang="ts">
   import ErrorNote from '../../lib/components/ErrorNote.svelte'
-  import Highlighter from '@lucide/svelte/icons/highlighter'
+  import Sparkles from '@lucide/svelte/icons/sparkles'
   import Button from '../../lib/components/Button.svelte'
   import Popover from '../../lib/components/Popover.svelte'
+  import { hueVar } from '../../lib/tools'
   import { ruleTones } from './format'
   import { useViewer } from './viewer.svelte'
 
@@ -36,7 +37,7 @@
 
 <Popover side="bottom" align="end">
   {#snippet trigger(props)}
-    <Button {...props} size="sm" variant="ghost" icon={Highlighter}>Highlight{active ? ` (${active})` : ''}</Button>
+    <span class="trigger hued" style:--tool={hueVar('orchid')}><Button {...props} size="sm" icon={Sparkles}>Highlight{active ? ` · ${active}` : ''}</Button></span>
   {/snippet}
   <form
     class="rules"
@@ -61,6 +62,12 @@
 </Popover>
 
 <style>
+  .trigger {
+    display: inline-flex;
+  }
+  .trigger :global(svg) {
+    color: var(--tool-accent);
+  }
   .rules {
     display: flex;
     flex-direction: column;

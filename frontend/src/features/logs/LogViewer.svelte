@@ -100,7 +100,28 @@
 
   toolStatus(() => active && !logTabs.list.length, () => ({ text: 'Ready' }))
   workTabShortcuts(() => active, logTabs, () => pick(false))
+  const bad = (v: LogViewer) => (v.opened?.summary.levels.error ?? 0) + (v.opened?.summary.levels.fatal ?? 0)
 </script>
+
+{#snippet strip()}
+  <WorkTabStrip
+    tabs={logTabs}
+    title={(v) => (v.opening && !v.opened ? 'Reading…' : v.title)}
+    label="Open logs"
+    addLabel="Open logs in a new tab"
+    onadd={() => pick(false)}
+    {tip}
+    bad={(v) => !!v.error && !v.opened}
+  >
+    {#snippet badge(v)}
+      {#if v.opened}
+        <span class="n">
+          {#if bad(v)}<i class="pip" aria-hidden="true"></i>{/if}{count(v.opened.summary.entries)}{#if bad(v)}<span class="sr-only">, {bad(v)} errors</span>{/if}
+        </span>
+      {/if}
+    {/snippet}
+  </WorkTabStrip>
+{/snippet}
 
 <input
   bind:this={picker}
@@ -126,12 +147,13 @@
   }}
   ondropcapture={ondrop}
 >
-  <ToolLayout {tool}>
+  <ToolLayout {tool} flush tabs={logTabs.list.length ? strip : undefined}>
+    {#snippet meta()}Structured logs, read and folded on this machine{/snippet}
     {#snippet actions()}
       {#if cur?.opened}
-        <Button icon={FilePlus} onclick={() => pick(true)} title="Add logs to this tab; they are merged by time">Add to this tab…</Button>
+        <Button icon={FilePlus} tone="add" onclick={() => pick(true)} title="Add logs to this tab; they are merged by time">Add to this tab…</Button>
       {/if}
-      <Button icon={ClipboardPaste} onclick={() => (pasteOpen = true)}>Paste…</Button>
+      <Button icon={ClipboardPaste} tone="open" onclick={() => (pasteOpen = true)}>Paste…</Button>
       <Button variant="primary" icon={FileUp} tone="open" onclick={() => pick(false)} title="Each opening is a tab of its own; several files at once are merged by time">Open logs…</Button>
     {/snippet}
     {#snippet body()}
@@ -148,26 +170,11 @@
           </EmptyState>
         </div>
       {:else}
-        <div class="tabs">
-          <WorkTabStrip
-            tabs={logTabs}
-            title={(v) => (v.opening && !v.opened ? 'Reading…' : v.title)}
-            label="Open logs"
-            addLabel="Open logs in a new tab"
-            onadd={() => pick(false)}
-            {tip}
-            bad={(v) => !!v.error && !v.opened}
-          >
-            {#snippet badge(v)}
-              {#if v.opened}<span class="n">{count(v.opened.summary.entries)}</span>{/if}
-            {/snippet}
-          </WorkTabStrip>
-          {#each logTabs.list as v (v.key)}
-            <div class="tab-body" class:hidden={v !== cur}>
-              <LogTab viewer={v} active={active && v === cur} />
-            </div>
-          {/each}
-        </div>
+        {#each logTabs.list as v (v.key)}
+          <div class="tab-body" class:hidden={v !== cur}>
+            <LogTab viewer={v} active={active && v === cur} />
+          </div>
+        {/each}
       {/if}
     {/snippet}
   </ToolLayout>
@@ -213,17 +220,21 @@
     display: grid;
     place-items: center;
   }
-  .tabs {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    gap: var(--s-2);
-    min-height: 0;
-  }
   .n {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-1);
     font-size: var(--fs-xs);
+    font-weight: var(--fw-regular);
     color: var(--fg-2);
     font-variant-numeric: tabular-nums;
+  }
+  /* A log with errors: a dot in their colour before its count. */
+  .pip {
+    width: 6px;
+    height: 6px;
+    border-radius: var(--r-full);
+    background: var(--err);
   }
   .tab-body {
     flex: 1;
