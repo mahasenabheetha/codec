@@ -1,6 +1,11 @@
 <script lang="ts" module>
   import type { Component } from 'svelte'
-  import type { Hue } from '../tools'
+  import Check from '@lucide/svelte/icons/check'
+  import Minus from '@lucide/svelte/icons/minus'
+  import RotateCcw from '@lucide/svelte/icons/rotate-ccw'
+  import Triangle from '@lucide/svelte/icons/triangle'
+  import X from '@lucide/svelte/icons/x'
+  import { hueVar, type Hue } from '../tools'
 
   export interface GraphNode {
     id: string
@@ -22,6 +27,32 @@
     label?: string
     dashed?: boolean // decided at run time
   }
+  export type GraphStatus = NonNullable<GraphNode['status']>
+
+  // Each colour group's hue; a group without one is grey.
+  const groupHue: Record<string, Hue> = {
+    workload: 'indigo',
+    network: 'cyan',
+    config: 'lime',
+    storage: 'peach',
+    rbac: 'pink',
+    scaling: 'violet',
+    play: 'violet',
+    role: 'cyan',
+    tasks: 'teal',
+    handler: 'orchid',
+  }
+  /** The --tool of a node, a legend entry, or the details of the
+   *  selected node in a lens: its own hue, else its group's. */
+  export function graphTool(group: string | undefined, hue?: Hue): string {
+    const h = hue ?? groupHue[group ?? '']
+    return h ? hueVar(h) : 'var(--fg-2)'
+  }
+  /** A run's status takes the place of the hue (kept with tool colours
+   *  off) and of the icon. */
+  export const statusTool: Record<GraphStatus, string> = { failed: 'var(--err)', changed: 'var(--warn)', ok: 'var(--ok)', rescued: 'var(--accent)', never: 'var(--fg-2)' }
+  export const statusIcon: Record<GraphStatus, Component> = { failed: X, changed: Triangle, ok: Check, rescued: RotateCcw, never: Minus }
+
   // Several graphs are mounted at once (tabs stay mounted), and an id
   // in a hidden one would win: each graph numbers its own arrowheads.
   let graphs = 0
@@ -29,15 +60,9 @@
 
 <script lang="ts">
   import { Graph as DagreGraph, layout } from '@dagrejs/dagre'
-  import Check from '@lucide/svelte/icons/check'
   import Circle from '@lucide/svelte/icons/circle'
   import Maximize from '@lucide/svelte/icons/maximize'
-  import Minus from '@lucide/svelte/icons/minus'
   import Plus from '@lucide/svelte/icons/plus'
-  import RotateCcw from '@lucide/svelte/icons/rotate-ccw'
-  import Triangle from '@lucide/svelte/icons/triangle'
-  import X from '@lucide/svelte/icons/x'
-  import { hueVar } from '../tools'
   import IconButton from './IconButton.svelte'
   import Tile from './Tile.svelte'
 
@@ -83,25 +108,6 @@
   const CHROME = 58 // padding, the tile and the gap beside the text
   const LANE_NAME = 20 // a lane's name, above its band
   const width = (n: GraphNode) => Math.min(MAX_W, Math.max(140, Math.max(n.label.length * CHAR, (n.sub ?? '').length * SUB_CHAR) + CHROME))
-
-  // Each colour group's hue; a group without one is grey.
-  const groupHue: Record<string, Hue> = {
-    workload: 'indigo',
-    network: 'cyan',
-    config: 'lime',
-    storage: 'peach',
-    rbac: 'pink',
-    scaling: 'violet',
-    play: 'violet',
-    role: 'cyan',
-    tasks: 'teal',
-    handler: 'orchid',
-  }
-  /** The --tool of a node or a legend entry: a status sets its own (below). */
-  const toolOf = (group: string | undefined, hue?: Hue) => {
-    const h = hue ?? groupHue[group ?? '']
-    return h ? hueVar(h) : 'var(--fg-2)'
-  }
 
   const lanes = $derived([...new Set(nodes.map((n) => n.lane).filter((l): l is string => !!l))])
   const laneId = (l: string) => '__lane__:' + l // not a node id any lens uses
@@ -350,9 +356,8 @@
   }
 
   // --- what the drawing uses, for the legend ---
-  type Status = NonNullable<GraphNode['status']>
+  type Status = GraphStatus
   const statusWords: Record<Status, string> = { failed: 'failed', changed: 'changed', ok: 'ok', rescued: 'rescued', never: 'never ran' }
-  const statusIcon: Record<Status, Component> = { failed: X, changed: Triangle, ok: Check, rescued: RotateCcw, never: Minus }
   const statuses = $derived([...new Set(nodes.map((n) => n.status).filter((s): s is Status => !!s))])
   const anyDashed = $derived(edges.some((e) => e.dashed))
   const anyMissing = $derived(nodes.some((n) => n.missing))
@@ -406,7 +411,7 @@
           class:missing={n.missing}
           class:selected={n.id === selected}
           class:dim={near && !near.has(n.id)}
-          style:--tool={n.status ? undefined : toolOf(n.group, n.hue)}
+          style:--tool={n.status ? undefined : graphTool(n.group, n.hue)}
           style:left="{p.x - p.w / 2}px"
           style:top="{p.y - NODE_H / 2}px"
           style:width="{p.w}px"
@@ -437,7 +442,7 @@
       {#each legend as l (l.group)}
         {@const st = l.group.startsWith('s-') ? (l.group.slice(2) as Status) : null}
         {@const Icon = st ? statusIcon[st] : l.icon}
-        <span class="hued {st ? 'status ' + l.group : ''}" style:--tool={st ? undefined : toolOf(l.group)}>
+        <span class="hued {st ? 'status ' + l.group : ''}" style:--tool={st ? undefined : graphTool(l.group)}>
           {#if Icon}<i class="glyph"><Icon size={12} /></i>{:else}<i class="swatch"></i>{/if}{l.label}
         </span>
       {/each}
@@ -463,7 +468,7 @@
                 class="mnode hued {n.status ? 'status s-' + n.status : ''}"
                 class:missing={n.missing}
                 class:on={n.id === selected}
-                style:--tool={n.status ? undefined : toolOf(n.group, n.hue)}
+                style:--tool={n.status ? undefined : graphTool(n.group, n.hue)}
                 x={p.x - p.w / 2}
                 y={p.y - NODE_H / 2}
                 width={p.w}

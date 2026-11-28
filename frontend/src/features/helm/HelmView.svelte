@@ -2,21 +2,27 @@
   import PanelHeader from '../../lib/components/PanelHeader.svelte'
   import { toolCommands } from '../shared/tool.svelte'
   import SplitPane from '../../lib/components/SplitPane.svelte'
+  import ThreePanes from '../../lib/components/ThreePanes.svelte'
   import { onDestroy, tick, untrack } from 'svelte'
   import { EditorView } from '@codemirror/view'
   import ArrowDown from '@lucide/svelte/icons/arrow-down'
+  import ArrowRight from '@lucide/svelte/icons/arrow-right'
   import ArrowUp from '@lucide/svelte/icons/arrow-up'
+  import Boxes from '@lucide/svelte/icons/boxes'
   import CircleCheck from '@lucide/svelte/icons/circle-check'
   import CircleX from '@lucide/svelte/icons/circle-x'
-  import Info from '@lucide/svelte/icons/info'
+  import Copy from '@lucide/svelte/icons/copy'
+  import FileText from '@lucide/svelte/icons/file-text'
   import Lock from '@lucide/svelte/icons/lock'
   import GitCompare from '@lucide/svelte/icons/git-compare'
   import RefreshCw from '@lucide/svelte/icons/refresh-cw'
   import Braces from '@lucide/svelte/icons/braces'
   import Save from '@lucide/svelte/icons/save'
-  import SquarePen from '@lucide/svelte/icons/square-pen'
+  import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal'
+  import StickyNote from '@lucide/svelte/icons/sticky-note'
   import Trash from '@lucide/svelte/icons/trash-2'
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert'
+  import Workflow from '@lucide/svelte/icons/workflow'
   import X from '@lucide/svelte/icons/x'
   import Badge from '../../lib/components/Badge.svelte'
   import Button from '../../lib/components/Button.svelte'
@@ -25,17 +31,19 @@
   import Skeleton from '../../lib/components/Skeleton.svelte'
   import IconButton from '../../lib/components/IconButton.svelte'
   import Popover from '../../lib/components/Popover.svelte'
+  import SegmentedControl from '../../lib/components/SegmentedControl.svelte'
   import Select from '../../lib/components/Select.svelte'
-  import Tabs from '../../lib/components/Tabs.svelte'
+  import Tile from '../../lib/components/Tile.svelte'
   import type { HelmDiagnostic, HelmDoc } from '../../lib/api/helm'
   import { layout } from '../../lib/stores/layout.svelte'
   import { copyText } from '../../lib/utils/clipboard'
-  import { editorNav } from '../editor/active.svelte'
+  import { editorNav, openSessions } from '../editor/active.svelte'
   import FileIcon from '../workspace/FileIcon.svelte'
   import { workspace as ws } from '../workspace/workspace.svelte'
   import ProblemItem from '../lint/ProblemItem.svelte'
-  import ResourcesView from '../kube/ResourcesView.svelte'
+  import ResourcesView, { kindLook } from '../kube/ResourcesView.svelte'
   import ArgoPanel from '../argo/ArgoPanel.svelte'
+  import WhatIf from '../shared/WhatIf.svelte'
   import { analyzeK8s, type K8sAnalysis } from '../../lib/api/k8s'
   import { comparison, queries } from '../compare/compare.svelte'
   import { lint } from '../lint/lint.svelte'
@@ -156,16 +164,22 @@
   const valuesExt = $derived(result ? provenanceView(result, colors) : [])
 
   // Documents grouped by the template that produced them.
+  const templateOf = (d: HelmDoc) => d.source?.slice(d.source.indexOf('/') + 1) ?? ''
   const groups = $derived.by(() => {
     const byTemplate = new Map<string, HelmDoc[]>()
     for (const d of result?.docs ?? []) {
       if (!d.source) continue
-      const key = d.source.slice(d.source.indexOf('/') + 1)
+      const key = templateOf(d)
       if (!byTemplate.has(key)) byTemplate.set(key, [])
       byTemplate.get(key)!.push(d)
     }
     return [...byTemplate]
   })
+  // The document last shown, named over the output; a render that moves
+  // it drops the name.
+  const docKey = (d: HelmDoc) => `${d.source}:${d.line}`
+  let shown = $state('')
+  const shownDoc = $derived(result?.docs.find((d) => docKey(d) === shown))
 
   function move(i: number, by: number) {
     const j = i + by
@@ -176,18 +190,23 @@
   }
 
   function showDoc(d: HelmDoc) {
+    shown = docKey(d)
     const view = rendered?.getView()
     if (!view) return
     const line = view.state.doc.line(Math.min(d.line, view.state.doc.lines))
     view.dispatch({ selection: { anchor: line.from }, effects: EditorView.scrollIntoView(line.from, { y: 'start' }) })
   }
 
-  // Open the file a problem points at, at its line.
   // Defaults on the left, the current (or first saved) profile on the right.
   function compareProfiles() {
     const names = Object.keys(session.info?.profiles ?? {})
     const right = session.profile || names[0] || ''
     comparison.open({ kind: 'helm', chart, profile: '' }, { kind: 'helm', chart, profile: right })
+  }
+
+  // Back to what is on disk for the open tabs this render reads.
+  function resetWhatIf() {
+    for (const p of whatIf) openSessions.get(p)?.reset()
   }
 
   /** Show a line of the rendered output. */
@@ -208,6 +227,7 @@
     untrack(() => showManifestLine(p.line))
   })
 
+  // Open the file a problem points at, at its line.
   async function openProblem(d: HelmDiagnostic) {
     if (d.manifest) {
       // A finding on the rendered output: show it there.
@@ -230,48 +250,41 @@
   <PanelHeader title={session.info?.name ?? chart}>
     {#snippet lead()}<FileIcon file="helm-chart" size={16} />{/snippet}
     {#snippet meta()}
-    {#if result?.chart.version}<Badge>{result.chart.version}</Badge>{/if}
-    <div class="profile">
-      <Select items={profileItems} value={session.profile} label="Profile" onchange={(v) => session.apply(v)} />
-      <Popover side="bottom" align="start">
-        {#snippet trigger(props)}
-          <button {...props} type="button" class="icon" aria-label="Save as profile" title="Save as profile">
-            <Save size={14} />
-          </button>
-        {/snippet}
-        <form
-          class="save"
-          onsubmit={(e) => {
-            e.preventDefault()
-            if (newProfile.trim()) session.saveAs(newProfile.trim())
-          }}
-        >
-          <label for="{uid}-profile">Save these layers and options as</label>
-          <input id="{uid}-profile" bind:value={newProfile} placeholder={session.profile || 'e.g. prod'} />
-          <Button type="submit" size="sm" variant="primary" disabled={!newProfile.trim()}>Save profile</Button>
-          <p>Profiles are kept in your settings, not in the repository.</p>
-        </form>
-      </Popover>
-      {#if session.profile}
-        <IconButton icon={Trash} tone="clear" label="Delete profile {session.profile}" size="sm" onclick={() => session.deleteProfile(session.profile)} />
-      {/if}
-    </div>
-    {#if whatIf.length}
-      <span title={'What-if edits in open tabs, never saved:\n' + whatIf.join('\n')}><Badge tone="warn">What-if · {whatIf.length}</Badge></span>
-    {/if}
+      {#if result?.chart.version}<Badge tone="accent">Chart {result.chart.version}</Badge>{/if}
+      {#if result?.chart.appVersion}<Badge>app {result.chart.appVersion}</Badge>{/if}
+      <span class="mono">{chart} · rendered like helm template</span>
     {/snippet}
     {#snippet actions()}
-    <span class="status" role="status">
-      {#if session.rendering && !result}
-        Rendering…
-      {:else if result}
-        {#if errors.length}<span class="err"><CircleX size={12} /> Render failed</span>
-        {:else}<span class="ok"><CircleCheck size={12} /></span> {result.docs.length} documents · {ms} ms{/if}
-      {/if}
-    </span>
-    <IconButton icon={GitCompare} label="Compare two profiles of this chart" size="sm" onclick={compareProfiles} />
-    <IconButton icon={Braces} label="Query the rendered output (jq)" size="sm" onclick={() => queries.open({ chart })} />
-    <IconButton icon={RefreshCw} label="Render again" size="sm" onclick={() => session.render()} />
+      <div class="profile">
+        <span>Profile</span>
+        <Select items={profileItems} value={session.profile} label="Profile" onchange={(v) => session.apply(v)} />
+        <Popover side="bottom" align="start">
+          {#snippet trigger(props)}
+            <button {...props} type="button" class="icon" aria-label="Save as profile" title="Save as profile">
+              <Save size={14} />
+            </button>
+          {/snippet}
+          <form
+            class="save"
+            onsubmit={(e) => {
+              e.preventDefault()
+              if (newProfile.trim()) session.saveAs(newProfile.trim())
+            }}
+          >
+            <label for="{uid}-profile">Save these layers and options as</label>
+            <input id="{uid}-profile" bind:value={newProfile} placeholder={session.profile || 'e.g. prod'} />
+            <Button type="submit" size="sm" variant="primary" disabled={!newProfile.trim()}>Save profile</Button>
+            <p>Profiles are kept in your settings, not in the repository.</p>
+          </form>
+        </Popover>
+        {#if session.profile}
+          <IconButton icon={Trash} tone="clear" label="Delete profile {session.profile}" size="sm" onclick={() => session.deleteProfile(session.profile)} />
+        {/if}
+      </div>
+      <WhatIf files={whatIf} onreset={resetWhatIf} />
+      <IconButton icon={GitCompare} box tone="swap" label="Compare two profiles of this chart" onclick={compareProfiles} />
+      <IconButton icon={Braces} box tone="open" label="Query the rendered output (jq)" onclick={() => queries.open({ chart })} />
+      <Button variant="primary" icon={RefreshCw} onclick={() => session.render()}>Render again</Button>
     {/snippet}
   </PanelHeader>
 
@@ -281,22 +294,27 @@
         <h3>Values</h3>
         <p class="note">Later layers win. Edits in open tabs apply as what-if.</p>
         <ul class="layers">
-          <li class="layer locked" title="The chart's own defaults always apply first">
-            <Lock size={12} />
-            <span class="name">values.yaml</span>
-            <span class="muted">chart defaults</span>
+          <li class="layer" style:--tone="var(--fg-2)" title="The chart's own defaults always apply first">
+            <span class="lock"><Lock size={12} /></span>
+            <span class="swatch"></span>
+            <span class="lname">
+              <span class="name">values.yaml</span>
+              <span class="sub">chart defaults</span>
+            </span>
           </li>
           {#each session.layers as l, i (l.path)}
-            <li class="layer" class:off={!l.on}>
+            {@const inline = l.path.startsWith(INLINE_LAYER)}
+            <li class="layer" class:off={!l.on} style:--tone={colors.get(l.path) ?? 'var(--fg-2)'}>
               <input type="checkbox" bind:checked={l.on} aria-label="Use {l.path}" />
-              <span class="swatch" style="background: {colors.get(l.path)}"></span>
-              {#if l.path.startsWith(INLINE_LAYER)}
-                <span class="name">{l.path.slice(INLINE_LAYER.length)}</span>
-                <span class="muted dir">inline</span>
-              {:else}
-                <button type="button" class="name link" title="Open {l.path}" onclick={() => openLayer(l.path)}>{l.path.split('/').pop()}</button>
-                <span class="muted dir">{l.path.includes('/') ? l.path.slice(0, l.path.lastIndexOf('/')) : ''}</span>
-              {/if}
+              <span class="swatch"></span>
+              <span class="lname">
+                {#if inline}
+                  <span class="name">{l.path.slice(INLINE_LAYER.length)}</span>
+                {:else}
+                  <button type="button" class="name link" title="Open {l.path}" onclick={() => openLayer(l.path)}>{l.path.split('/').pop()}</button>
+                {/if}
+                <span class="sub">{!l.on ? 'off' : inline ? 'inline' : l.path.includes('/') ? l.path.slice(0, l.path.lastIndexOf('/')) : ''}</span>
+              </span>
               <span class="row-actions">
                 <IconButton icon={ArrowUp} label="Lower precedence" size="sm" disabled={i === 0} onclick={() => move(i, -1)} />
                 <IconButton icon={ArrowDown} label="Higher precedence" size="sm" disabled={i === session.layers.length - 1} onclick={() => move(i, 1)} />
@@ -318,37 +336,47 @@
       </section>
 
       <section>
-        <h3><label for="set-{chart}">--set</label></h3>
-        <textarea id="set-{chart}" bind:value={session.setText} rows="4" spellcheck="false" placeholder={'image.tag=1.27\nreplicaCount=3'}></textarea>
+        <h3><label for="{uid}-set">--set</label></h3>
+        <textarea id="{uid}-set" class="set" bind:value={session.setText} rows="4" spellcheck="false" placeholder={'image.tag=1.27\nreplicaCount=3'}></textarea>
       </section>
 
       <section class="opts">
         <h3>Release</h3>
-        <label>Name <input bind:value={session.release} placeholder="release-name" spellcheck="false" /></label>
-        <label>Namespace <input bind:value={session.namespace} placeholder="default" spellcheck="false" /></label>
-        <label>Kubernetes <input bind:value={session.kubeVersion} placeholder="Helm default" spellcheck="false" /></label>
+        <label><span>Name</span><input bind:value={session.release} placeholder="release-name" spellcheck="false" /></label>
+        <label><span>Namespace</span><input bind:value={session.namespace} placeholder="default" spellcheck="false" /></label>
+        <label><span>Kubernetes</span><input bind:value={session.kubeVersion} placeholder="Helm default" spellcheck="false" /></label>
       </section>
     </aside>
   {/snippet}
   {#snippet mainPane()}
     <main class="main">
-      <div class="tabs">
-        <Tabs
+      <div class="bar">
+        <SegmentedControl
+          soft
           bind:value={tab}
           label="Helm output"
-          tabs={[
-            { value: 'rendered', label: 'Rendered', count: result?.docs.length ?? 0 },
-            { value: 'values', label: 'Values' },
-            { value: 'resources', label: 'Resources' },
-            ...(hasArgo || tab === 'argo' ? [{ value: 'argo', label: 'Argo' }] : []),
-            { value: 'notes', label: 'Notes' },
-            { value: 'problems', label: 'Problems', count: problems.length },
+          options={[
+            { value: 'rendered', label: 'Rendered', icon: FileText, count: result?.docs.length ?? 0 },
+            { value: 'values', label: 'Values', icon: SlidersHorizontal },
+            { value: 'resources', label: 'Resources', icon: Boxes },
+            ...(hasArgo || tab === 'argo' ? [{ value: 'argo' as const, label: 'Argo', icon: Workflow }] : []),
+            { value: 'notes', label: 'Notes', icon: StickyNote },
+            { value: 'problems', label: 'Problems', icon: TriangleAlert, count: problems.length, countTone: errors.length ? 'err' : problems.length ? 'warn' : 'neutral' },
           ]}
         />
+        <span class="end status" role="status">
+          {#if session.rendering && !result}
+            Rendering…
+          {:else if errors.length}
+            <span class="err"><CircleX size={12} /> Render failed</span>
+          {:else if result}
+            {ms} ms
+          {/if}
+        </span>
         {#if tab === 'rendered' && result?.manifest}
-          <Button size="sm" variant="ghost" onclick={() => copyText(result!.manifest, 'Manifests')}>Copy all</Button>
+          <Button size="sm" tone="copy" icon={Copy} onclick={() => copyText(result!.manifest, 'Manifests')}>Copy all</Button>
         {:else if tab === 'values' && result}
-          <Button size="sm" variant="ghost" onclick={() => copyText(result!.valuesYAML, 'Values')}>Copy values</Button>
+          <Button size="sm" tone="copy" icon={Copy} onclick={() => copyText(result!.valuesYAML, 'Values')}>Copy values</Button>
         {/if}
       </div>
 
@@ -368,12 +396,23 @@
         {#snippet docsPane()}
           <nav class="docs" aria-label="Rendered documents">
             {#each groups as [template, docs] (template)}
-              <div class="group">{template}</div>
+              <div class="group" title={template}>{template}</div>
               {#each docs as d (d.line)}
-                <button type="button" class="doc" onclick={() => showDoc(d)}>
-                  <span class="kind">{d.kind ?? '?'}</span>
-                  <span class="dname">{d.name ?? ''}</span>
-                  {#if d.hook}<span class="hook">hook</span>{/if}
+                {@const look = kindLook(d.kind ?? '')}
+                <button
+                  type="button"
+                  class="doc hued"
+                  class:on={docKey(d) === shown}
+                  aria-current={docKey(d) === shown ? 'true' : undefined}
+                  style:--tool={look.tool}
+                  onclick={() => showDoc(d)}
+                >
+                  <Tile icon={look.icon} size="sm" />
+                  <span class="dtext">
+                    <span class="kind">{d.kind ?? '?'}</span>
+                    <span class="dname">{d.name ?? ''}</span>
+                  </span>
+                  {#if d.hook}<Badge>hook</Badge>{/if}
                 </button>
               {/each}
             {:else}
@@ -383,16 +422,23 @@
         {/snippet}
         {#snippet manifestPane()}
           <div class="code">
+            {#if shownDoc}
+              <div class="strip">
+                <span class="mono muted">{templateOf(shownDoc)}</span>
+                <ArrowRight size={12} />
+                <b>{shownDoc.kind ?? ''} {shownDoc.name ?? ''}</b>
+              </div>
+            {/if}
             <CodeView bind:this={rendered} value={result!.manifest} label="Rendered manifests" language="yaml" readonly />
           </div>
         {/snippet}
         <div class="split">
-          <SplitPane id="helm-docs" initial={0.3} px={250} min={160} stackBelow={520} flush first={docsPane} second={manifestPane} />
+          <SplitPane id="helm-docs" initial={0.3} px={280} min={160} stackBelow={520} flush first={docsPane} second={manifestPane} />
         </div>
       {:else if tab === 'values'}
         <div class="legend">
           {#each [...colors] as [layer, color] (layer)}
-            <span><span class="swatch" style="background: {color}"></span>{layer}</span>
+            <span><span class="swatch" style:--tone={color}></span>{layer}</span>
           {/each}
           <span class="muted">Hover a line to see where it came from.</span>
         </div>
@@ -437,7 +483,7 @@
     </main>
   {/snippet}
   <div class="body">
-    <SplitPane id="helm-side" initial={0.35} px={300} min={220} flush first={sidePane} second={mainPane} />
+    <ThreePanes id="helm" side={sidePane} main={mainPane} sidePx={300} />
   </div>
 </div>
 
@@ -448,14 +494,17 @@
     flex-direction: column;
     min-width: 0;
   }
-  .title {
-    font-size: var(--fs-lg);
-    font-weight: var(--fw-semibold);
+  .mono {
+    font-family: var(--font-mono);
+    font-size: var(--fs-xs);
   }
   .profile {
     display: flex;
     align-items: center;
     gap: var(--s-1);
+  }
+  .profile > span {
+    margin-right: var(--s-1);
   }
   .icon {
     display: grid;
@@ -482,42 +531,13 @@
   .save p {
     color: var(--fg-2);
   }
-  input,
-  textarea {
-    font-family: var(--font-mono);
-    font-size: var(--fs-sm);
-    color: var(--fg-0);
-    background: var(--bg-0);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--r-sm);
-    outline: none;
-  }
-  input {
-    height: var(--control-h-sm);
-    padding: 0 var(--s-2);
-  }
-  input:focus,
-  textarea:focus {
-    border-color: var(--accent);
-  }
-  .spacer {
-    flex: 1;
-  }
-  .whatif,
   .status {
     display: inline-flex;
     align-items: center;
     gap: var(--s-1);
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
     white-space: nowrap;
-    color: var(--fg-1);
-  }
-  .whatif {
-    color: var(--warn);
-  }
-  .ok {
-    display: inline-flex;
-    color: var(--ok);
+    color: var(--fg-2);
   }
   .err {
     display: inline-flex;
@@ -534,7 +554,6 @@
     min-height: 0;
     overflow-y: auto;
     padding: var(--s-3);
-    background: var(--bg-1);
   }
   section + section {
     margin-top: var(--s-5);
@@ -552,10 +571,12 @@
     font-size: var(--fs-sm);
     color: var(--fg-2);
   }
+  /* A values layer: a row washed in the colour its values have in the
+     Values tab, so a row and its lines read as one. */
   .layers {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--s-1);
     margin: 0 0 var(--s-2);
     padding: 0;
     list-style: none;
@@ -564,40 +585,49 @@
     display: flex;
     align-items: center;
     gap: var(--s-2);
-    min-height: 28px;
-    padding: 0 var(--s-1);
+    min-height: var(--control-h);
+    padding: var(--s-2) var(--s-2) var(--s-2) var(--s-3);
     font-size: var(--fs-sm);
-    border-radius: var(--r-sm);
+    background: color-mix(in srgb, var(--tone) var(--soft), transparent);
+    border-radius: var(--r-md);
   }
-  .layer:hover {
-    background: var(--bg-2);
-  }
-  .layer.locked {
-    color: var(--fg-1);
-  }
-  .layer.off .name {
+  .lock {
+    display: grid;
+    place-items: center;
+    width: var(--s-4);
     color: var(--fg-2);
-    text-decoration: line-through;
   }
   .swatch {
+    flex: none;
     display: inline-block;
-    flex: 0 0 auto;
-    width: 8px;
-    height: 8px;
-    margin-right: var(--s-1);
+    width: var(--s-2);
+    height: var(--s-2);
     border-radius: 2px;
+    background: var(--tone);
+  }
+  .lname {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
   }
   .name {
     font-family: var(--font-mono);
     color: var(--fg-0);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  .dir {
-    flex: 1;
-    min-width: 0;
+  .sub {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--fs-xs);
+    color: var(--fg-2);
+  }
+  .layer.off .name {
+    color: var(--fg-2);
+    text-decoration: line-through;
   }
   .muted {
     color: var(--fg-2);
@@ -620,19 +650,26 @@
   .link:hover {
     text-decoration: underline;
   }
-  textarea {
+  .set {
     width: 100%;
-    padding: var(--s-2);
+    padding: var(--s-2) var(--s-3);
+    font-family: var(--font-mono);
+    font-size: var(--fs-sm);
+    line-height: var(--lh-code);
     resize: vertical;
   }
   .opts label {
-    display: grid;
-    grid-template-columns: 90px minmax(0, 1fr);
-    align-items: center;
-    gap: var(--s-2);
-    margin-bottom: var(--s-2);
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-1);
+    margin-bottom: var(--s-3);
+    font-size: var(--fs-xs);
+    color: var(--fg-2);
+  }
+  .opts input {
+    width: 100%;
+    font-family: var(--font-mono);
     font-size: var(--fs-sm);
-    color: var(--fg-1);
   }
   .main {
     flex: 1;
@@ -641,12 +678,18 @@
     display: flex;
     flex-direction: column;
   }
-  .tabs {
+  .bar {
+    flex: none;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    padding: 0 var(--s-2);
+    gap: var(--s-1) var(--s-3);
+    min-height: calc(var(--control-h) + var(--s-2));
+    padding: var(--s-1) var(--s-3);
     border-bottom: 1px solid var(--border);
+  }
+  .end {
+    margin-left: auto;
   }
   .banner {
     display: flex;
@@ -671,24 +714,30 @@
     min-height: 0;
     overflow-y: auto;
     padding: var(--s-2);
+    border-right: 1px solid var(--border);
   }
   .group {
-    margin: var(--s-2) 0 2px;
+    margin: var(--s-3) 0 var(--s-1);
     padding: 0 var(--s-2);
-    font-family: var(--font-mono);
     font-size: var(--fs-xs);
+    font-weight: var(--fw-semibold);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
     color: var(--fg-2);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .group:first-child {
+    margin-top: var(--s-1);
   }
   .doc {
     display: flex;
     align-items: center;
     gap: var(--s-2);
     width: 100%;
-    height: 26px;
-    padding: 0 var(--s-2);
+    min-height: var(--control-h);
+    padding: 2px var(--s-2);
     font-size: var(--fs-sm);
     text-align: left;
     color: var(--fg-1);
@@ -697,22 +746,26 @@
     border-radius: var(--r-sm);
   }
   .doc:hover {
-    color: var(--fg-0);
-    background: var(--bg-2);
+    background: var(--bg-3);
   }
-  .kind {
-    color: var(--syn-key);
+  .doc.on {
+    background: var(--tool-accent-soft);
   }
-  .dname {
+  .dtext {
     flex: 1;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .kind {
+    font-size: var(--fs-xs);
+    color: var(--fg-2);
+  }
+  .dname {
+    color: var(--fg-0);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .hook {
-    font-size: var(--fs-xs);
-    color: var(--warn);
   }
   .code {
     flex: 1;
@@ -720,17 +773,35 @@
     display: flex;
     flex-direction: column;
   }
+  /* The document shown, named over the output. */
+  .strip {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-1) var(--s-2);
+    padding: var(--s-2) var(--s-3);
+    font-size: var(--fs-sm);
+    color: var(--fg-2);
+    border-bottom: 1px solid var(--border);
+  }
+  .strip b {
+    font-weight: var(--fw-semibold);
+    color: var(--fg-0);
+  }
   .legend {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: var(--s-1) var(--s-4);
-    padding: var(--s-2) var(--s-4);
+    padding: var(--s-2) var(--s-3);
     font-size: var(--fs-sm);
     border-bottom: 1px solid var(--border);
   }
   .legend > span {
     display: inline-flex;
     align-items: center;
+    gap: var(--s-2);
   }
   .notes {
     flex: 1;

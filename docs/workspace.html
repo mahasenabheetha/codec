@@ -183,10 +183,10 @@
 <p>The Helm, Kubernetes, Kustomize, Argo, pipeline, Compose and Ansible views are built from the same parts, so what you learn in one works in the others.</p>
 <div class="table-wrap"><table>
   <tr><th>Part</th><th>What it does</th></tr>
-  <tr><td>Header</td><td>The file or folder the view reads, <strong>What-if · N</strong> when N files it reads have what-if edits (with a reset beside it), and "Working…" while it reads again.</td></tr>
+  <tr><td>Header</td><td>The file or folder the view reads, and "Working…" while it reads again. On the right, <strong>What-if · N</strong> when N files it reads have what-if edits, with <strong>Reset</strong> beside it, then the view's actions (open the file, render or build again).</td></tr>
   <tr><td>Side panel</td><td>The view's inputs and lists (parameters, files, variables, problems). Each section folds at its heading, remembered per view, and <strong>Problems</strong> moves to the top when there are any.</td></tr>
-  <tr><td>Main pane</td><td>The graph, the steps or the rendered output.</td></tr>
-  <tr><td>Details</td><td>What you selected: a step, a job, a service, a task, with links to the YAML.</td></tr>
+  <tr><td>Main pane</td><td>The graph, the steps or the rendered output; its views are tabs at its top.</td></tr>
+  <tr><td>Details</td><td>What you selected: a step, a job, a service, a task, with links to the YAML. It takes the colour of what you selected, such as a failed step's red.</td></tr>
 </table></div>
 <ul>
   <li><strong>They follow your files.</strong> A view reads again when a file it uses is saved or gets a what-if edit. If that fails, the view keeps what it showed and says so, with <strong>Try again</strong>.</li>

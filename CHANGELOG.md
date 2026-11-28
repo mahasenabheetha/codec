@@ -23,6 +23,26 @@ All notable changes to codec are documented here. The format follows
   run reads without its colours. In Resources each family of kinds
   has its own icon and colour, and the node names its kind, so the
   legend no longer lists colours.
+- **Lens views in Spectrum.** Helm, Kustomize, Resources, Argo, the
+  pipeline view, Compose and Ansible show their parts as framed panes
+  with a gap between them. The details take the colour of what is
+  selected, such as a job's group or a failed step's red, and open
+  with its icon and name. A pane's views are tabs at its top, with
+  icons and counts. The header has a What-if badge with a Reset button
+  beside it, and a button to open the file.
+- **Helm and Kustomize.** Helm's values layers are rows in the colour
+  their values have in the Values tab. Both list the documents with an
+  icon for each kind, and name the one shown above the output.
+  Kustomize lists the layers it is built from, in the order they
+  apply, with what each one changes (name prefix, namespace, images,
+  labels, generators), and its patches.
+- **Resources.** Objects are cards with an icon for their kind. The
+  inventory shows the kinds as a ring, unpinned image tags, CPU and
+  memory requests as bars against the largest, and ports by kind.
+- **Pipelines and Ansible.** A pipeline's stages are lanes of job
+  cards. Ansible's steps show each task's kind and module, and a
+  variable's precedence is a ladder with the definition that wins at
+  the top.
 
 ## [3.11.0] - 2026-11-27
 

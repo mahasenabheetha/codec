@@ -14,23 +14,28 @@
 <script lang="ts">
   import Button from '../../lib/components/Button.svelte'
   import ErrorNote from '../../lib/components/ErrorNote.svelte'
-  import { foldSections } from '../../lib/actions/foldSections'
-  import ThreePanes from '../../lib/components/ThreePanes.svelte'
   import { untrack, type Component } from 'svelte'
   import CircleCheck from '@lucide/svelte/icons/circle-check'
   import GitBranch from '@lucide/svelte/icons/git-branch'
   import Hand from '@lucide/svelte/icons/hand'
+  import Layers from '@lucide/svelte/icons/layers'
   import Link from '@lucide/svelte/icons/link'
+  import ListTree from '@lucide/svelte/icons/list-tree'
   import Play from '@lucide/svelte/icons/play'
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw'
   import Upload from '@lucide/svelte/icons/upload'
+  import Workflow from '@lucide/svelte/icons/workflow'
+  import Zap from '@lucide/svelte/icons/zap'
   import Skeleton from '../../lib/components/Skeleton.svelte'
   import Badge from '../../lib/components/Badge.svelte'
+  import DetailHead from '../../lib/components/DetailHead.svelte'
   import EffectiveLines from '../../lib/components/EffectiveLines.svelte'
   import EmptyState from '../../lib/components/EmptyState.svelte'
-  import Graph from '../../lib/components/Graph.svelte'
+  import Graph, { graphTool } from '../../lib/components/Graph.svelte'
   import IconButton from '../../lib/components/IconButton.svelte'
+  import LensGrid from '../../lib/components/LensGrid.svelte'
   import SegmentedControl from '../../lib/components/SegmentedControl.svelte'
+  import Tile from '../../lib/components/Tile.svelte'
   import { isAbort } from '../../lib/api/client'
   import { analyzeCI, type CIPipeline, type CISource, type CIStep } from '../../lib/api/ci'
   import ProblemItem from '../lint/ProblemItem.svelte'
@@ -198,6 +203,22 @@
   </ul>
 {/snippet}
 
+<!-- A job in the stages view: a card in its colour group's hue, washed
+     when its details are showing. -->
+{#snippet jobCard(j: CIJob)}
+  {@const g = jobGroup(j)}
+  {@const sub = [staged ? '' : j.group, caption(j)].filter(Boolean).join(' · ')}
+  <button type="button" class="job hued" class:sel={j.id === selectedId} style:--tool={graphTool(g)} onclick={() => (selectedId = j.id)}>
+    <span class="jtop">
+      <Tile icon={jobIcon[g]} size="sm" />
+      <span class="jname">{j.name}</span>
+      {#if j.allowFailure}<Badge tone="warn">may fail</Badge>{/if}
+    </span>
+    {#if sub}<span class="muted">{sub}</span>{/if}
+    {#if neededBy.get(j.id)?.length}<span class="muted">after {neededBy.get(j.id)!.join(', ')}</span>{/if}
+  </button>
+{/snippet}
+
 <div class="ci">
   {#if error && !data}
     <EmptyState icon={GitBranch} title="Can't read this pipeline" description={error}>
@@ -208,16 +229,21 @@
   {:else}
     {@const loaded = data}
     {#snippet sidePane()}
-      <aside class="side" aria-label="Pipeline" use:foldSections={'ci'}>
         {#if error}<ErrorNote inline message={`Showing the last result; reading again failed: ${error}`} retry={load} />{/if}
         <section>
-          <p class="wf">
+          <p class="lead">
             <Badge tone="accent">{toolName[loaded.tool]}</Badge>
             {#if loaded.kind !== 'workflow'}<Badge>{loaded.kind}</Badge>{/if}
           </p>
           {#if loaded.name}<p class="wfname">{loaded.name}</p>{/if}
-          {#each loaded.triggers as t (t)}<p class="note">on {t}</p>{/each}
         </section>
+
+        {#if loaded.triggers.length}
+          <section>
+            <h3>Triggers</h3>
+            <p class="tags">{#each loaded.triggers as t (t)}<span class="tag on"><Zap size={12} />{t}</span>{/each}</p>
+          </section>
+        {/if}
 
         {#if loaded.inputs.length}
           <section>
@@ -252,13 +278,15 @@
         {#if loaded.includes.length}
           <section>
             <h3>Includes <span class="count">{loaded.includes.length}</span></h3>
-            <ul class="incs">
+            <ul class="rows">
               {#each loaded.includes as inc, i (i)}
-                <li class={inc.state}>
-                  <button type="button" class="link" onclick={() => (inc.file && inc.state === 'resolved' ? onopen({ file: inc.file, line: 1, range: inc.source.range }) : jump(inc.source))} title={inc.state === 'resolved' ? 'Open the file' : 'Open where it is included'}>
-                    <span class="ikind">{inc.kind}</span> {inc.target}
+                <li class="inc {inc.state}">
+                  <button type="button" class="trow" onclick={() => (inc.file && inc.state === 'resolved' ? onopen({ file: inc.file, line: 1, range: inc.source.range }) : jump(inc.source))} title={inc.state === 'resolved' ? 'Open the file' : 'Open where it is included'}>
+                    <Link size={14} />
+                    <span class="itarget mono">{inc.target}</span>
+                    <span class="end istate">{inc.kind} · {includeState[inc.state]}</span>
                   </button>
-                  <span class="istate">{includeState[inc.state]}{inc.note ? ' · ' + inc.note : ''}</span>
+                  {#if inc.note}<p class="note">{inc.note}</p>{/if}
                 </li>
               {/each}
             </ul>
@@ -268,7 +296,7 @@
         {#if loaded.variables.length}
           <section>
             <h3>Variables <span class="count">{loaded.variables.length}</span></h3>
-            <dl class="vars">
+            <dl class="lines vars">
               {#each loaded.variables as v, i (i)}
                 <dt><button type="button" class="link" onclick={() => jump(v.source)}>{v.name}</button></dt>
                 <dd class="mono">{v.value}</dd>
@@ -296,22 +324,21 @@
             {/each}
           </ul>
         </section>
-      </aside>
     {/snippet}
     {#snippet mainPane()}
-      <main class="main">
         <nav class="bar">
           <SegmentedControl
+            soft
             options={[
-              { value: 'graph', label: 'Graph' },
-              { value: 'stages', label: staged ? 'Stages' : 'List' },
+              { value: 'graph', label: 'Graph', icon: Workflow },
+              { value: 'stages', label: staged ? 'Stages' : 'List', icon: staged ? Layers : ListTree },
             ]}
             value={view}
             onchange={(v) => (view = v as 'graph' | 'stages')}
             label="View"
           />
-          <span class="muted">{loaded.jobs.length} jobs{loaded.templates.length ? ` · ${loaded.templates.length} templates` : ''}</span>
           {#if loading}<span class="muted">Reading…</span>{/if}
+          <span class="end muted">{loaded.jobs.length} jobs{loaded.templates.length ? ` · ${loaded.templates.length} templates` : ''}</span>
         </nav>
         {#if !loaded.jobs.length}
           <EmptyState icon={GitBranch} title="No jobs" description={loaded.kind === 'template' ? 'This file is a template: open a pipeline that uses it.' : 'Nothing in this file runs as a job.'} />
@@ -320,55 +347,48 @@
             <Graph nodes={graphNodes} edges={graphEdges} label="Jobs of {loaded.file} in execution order" {legend} selected={selectedId} solidEdge="runs after" missingNode="a template, not a job" onselect={(id) => (selectedId = id)} />
           </div>
         {:else}
-          <div class="stages">
+          <!-- Stages side by side in the order they run, each a lane of
+               its jobs; without stages, the jobs as a grid of cards. -->
+          <div class="lanes" class:list={!staged}>
             {#each loaded.stages as s (s.name)}
-              <section class="stage">
-                {#if s.name}
-                  <h4>
-                    {s.title || s.name}
+              {#if s.name}
+                <div class="lane" role="group" aria-label="Stage {s.title || s.name}">
+                  <div class="lhead">
+                    <Tile icon={Layers} size="sm" solid />
+                    <span class="lname">{s.title || s.name}</span>
                     {#if !s.defined}<Badge tone="err">not in stages</Badge>{/if}
-                    {#if s.if}<span class="muted">if {s.if}</span>{/if}
-                  </h4>
-                {/if}
+                  </div>
+                  {#if s.if}<p class="note mono">if {s.if}</p>{/if}
+                  {#each s.jobs as id (id)}
+                    {@const j = byId.get(id)}
+                    {#if j}{@render jobCard(j)}{/if}
+                  {:else}
+                    <p class="note">No jobs.</p>
+                  {/each}
+                </div>
+              {:else}
                 {#each s.jobs as id (id)}
                   {@const j = byId.get(id)}
-                  {#if j}
-                    <button type="button" class="jobrow" class:sel={j.id === selectedId} onclick={() => (selectedId = j.id)}>
-                      <span class="jname">{j.name}</span>
-                      <span class="muted">{caption(j)}</span>
-                      {#if neededBy.get(j.id)?.length}<span class="after">after {neededBy.get(j.id)!.join(', ')}</span>{/if}
-                    </button>
-                  {/if}
-                {:else}
-                  <p class="note">No jobs.</p>
+                  {#if j}{@render jobCard(j)}{/if}
                 {/each}
-              </section>
+              {/if}
             {/each}
             {#if !staged}
               {#each loaded.jobs as j (j.id)}
-                {#if !loaded.stages.some((s) => s.jobs.includes(j.id))}
-                  <button type="button" class="jobrow" class:sel={j.id === selectedId} onclick={() => (selectedId = j.id)}>
-                    <span class="jname">{j.name}</span>
-                    <span class="muted">{j.group ? j.group + ' · ' : ''}{caption(j)}</span>
-                    {#if neededBy.get(j.id)?.length}<span class="after">after {neededBy.get(j.id)!.join(', ')}</span>{/if}
-                  </button>
-                {/if}
+                {#if !loaded.stages.some((s) => s.jobs.includes(j.id))}{@render jobCard(j)}{/if}
               {/each}
             {/if}
           </div>
         {/if}
-      </main>
     {/snippet}
     {#snippet detailPane()}
-      <aside class="detail" aria-label="Selected job">
         {#if selected}
-          <header>
-            <button type="button" class="dname" onclick={() => jump(selected.source)} title="Open where it is written">{selected.name}</button>
+          <DetailHead icon={jobIcon[jobGroup(selected)]} title={selected.name} onopen={() => jump(selected.source)}>
             {#if selected.stage}<Badge>{selected.stage}</Badge>{/if}
             {#if selected.kind !== 'job'}<Badge tone="accent">{selected.kind}</Badge>{/if}
             {#if selected.when === 'manual'}<Badge tone="warn">manual</Badge>{/if}
-            {#if selected.allowFailure}<Badge>may fail</Badge>{/if}
-          </header>
+            {#if selected.allowFailure}<Badge tone="warn">may fail</Badge>{/if}
+          </DetailHead>
           <dl>
             {#if selected.runner}<dt>Runs on</dt><dd class="mono">{selected.runner}</dd>{/if}
             {#if selected.uses}<dt>Runs</dt><dd class="mono">{selected.uses}</dd>{/if}
@@ -448,9 +468,16 @@
         {:else}
           <p class="note">Select a job.</p>
         {/if}
-      </aside>
     {/snippet}
-    <ThreePanes id="lens" side={sidePane} main={mainPane} detail={detailPane} />
+    <LensGrid
+      sideLabel="Pipeline"
+      detailLabel="Selected job"
+      foldKey="ci"
+      side={sidePane}
+      main={mainPane}
+      detail={detailPane}
+      detailTool={selected ? graphTool(jobGroup(selected)) : undefined}
+    />
   {/if}
 </div>
 
@@ -463,290 +490,123 @@
     padding: var(--s-4);
     color: var(--fg-2);
   }
-  .side,
-  .detail {
-    min-height: 0;
-    overflow: auto;
-    padding: var(--s-3);
-    background: var(--bg-1);
-  }
-  section {
-    margin-bottom: var(--s-5);
-  }
-  h3 {
-    margin: 0 0 var(--s-2);
-    font-size: var(--fs-xs);
-    font-weight: var(--fw-semibold);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--fg-2);
-  }
-  .detail h3 {
-    margin-top: var(--s-4);
-  }
-  .count {
-    margin-left: var(--s-1);
-    color: var(--fg-1);
-  }
-  .note {
-    margin: var(--s-1) 0 0;
-    font-size: var(--fs-xs);
-    color: var(--fg-2);
-    overflow-wrap: anywhere;
-  }
-  .note.ok {
-    display: flex;
-    align-items: center;
-    gap: var(--s-1);
-    color: var(--ok);
-    list-style: none;
-  }
-  .wf {
-    display: flex;
-    align-items: center;
-    gap: var(--s-2);
-    margin: 0;
-  }
   .wfname {
     margin: var(--s-2) 0 0;
     font-weight: var(--fw-semibold);
     overflow-wrap: anywhere;
   }
-  .mono {
-    font-family: var(--font-mono);
-    font-size: var(--fs-xs);
-  }
-  .link {
-    padding: 0;
-    color: var(--accent);
-    background: none;
-    border: none;
-    text-align: left;
-    font-size: inherit;
-    overflow-wrap: anywhere;
-  }
-  .link:hover {
-    text-decoration: underline;
-  }
-  .params {
-    margin: var(--s-2) 0 0;
-    padding: 0;
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: var(--s-3);
-  }
-  .params li {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .params label {
-    font-size: var(--fs-sm);
-    font-weight: var(--fw-medium);
-  }
   .ptype {
+    font-family: var(--font-ui);
     font-weight: normal;
     font-size: var(--fs-xs);
     color: var(--fg-2);
   }
-  .prow {
-    display: flex;
-    align-items: center;
-    gap: var(--s-1);
+  .inc :global(svg) {
+    flex: none;
+    color: var(--ok);
   }
-  .prow input,
-  .prow select {
-    flex: 1;
-    min-width: 0;
-    height: var(--control-h-sm);
-    padding: 0 var(--s-2);
-    font-family: var(--font-mono);
-    font-size: var(--fs-sm);
-    color: var(--fg-0);
-    background: var(--bg-3);
-    border: 1px solid var(--border);
-    border-radius: var(--r-sm);
-  }
-  .from {
-    font-size: var(--fs-xs);
-    color: var(--fg-2);
-    overflow-wrap: anywhere;
-  }
-  .incs {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: var(--s-2);
-    font-size: var(--fs-sm);
-  }
-  .incs li {
-    display: flex;
-    flex-direction: column;
-    padding-left: var(--s-2);
-    border-left: 2px solid var(--ok);
-  }
-  .incs li.unresolved {
-    border-left-color: var(--fg-2);
-  }
-  .incs li.missing {
-    border-left-color: var(--err);
-  }
-  .ikind {
-    font-size: var(--fs-xs);
+  .inc.unresolved :global(svg) {
     color: var(--fg-2);
   }
-  .istate {
-    font-size: var(--fs-xs);
-    color: var(--fg-2);
-    overflow-wrap: anywhere;
-  }
-  .incs li.missing .istate {
+  .inc.missing :global(svg),
+  .inc.missing .istate {
     color: var(--err);
   }
-  .problems {
-    margin: 0;
-    padding: 0;
-  }
-  dl {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 3px var(--s-3);
-    margin: 0;
-    font-size: var(--fs-sm);
-  }
-  dt {
-    color: var(--fg-2);
+  .itarget {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
-  dd {
-    margin: 0;
-    min-width: 0;
-    overflow-wrap: anywhere;
+  .istate {
+    flex: none;
+    font-size: var(--fs-xs);
+    color: var(--fg-2);
   }
   .vars dd {
     color: var(--fg-1);
-  }
-  .main {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-  }
-  .bar {
-    display: flex;
-    align-items: center;
-    gap: var(--s-3);
-    padding: var(--s-2) var(--s-3);
-    font-size: var(--fs-sm);
-    border-bottom: 1px solid var(--border);
-  }
-  .muted {
-    color: var(--fg-2);
-    font-size: var(--fs-xs);
   }
   .graph {
     flex: 1;
     min-height: 0;
   }
-  .stages {
+  .lanes {
     flex: 1;
     min-height: 0;
     overflow: auto;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(200px, 1fr);
+    align-items: start;
+    gap: var(--s-3);
     padding: var(--s-3);
   }
-  .stage {
-    margin-bottom: var(--s-4);
+  .lanes.list {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   }
-  .stage h4 {
+  .lane {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-2);
+    padding: var(--s-2);
+    background: var(--tool-wash, var(--bg-1));
+    border: 1px solid var(--tool-line, var(--border));
+    border-radius: var(--r-lg);
+  }
+  .lhead {
     display: flex;
     align-items: center;
     gap: var(--s-2);
-    margin: 0 0 var(--s-2);
+    min-height: var(--control-h-sm);
     font-size: var(--fs-sm);
     font-weight: var(--fw-semibold);
   }
-  .jobrow {
+  .lname {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .lane .note {
+    margin: 0;
+  }
+  .job {
     display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--s-2);
+    flex-direction: column;
+    gap: var(--s-1);
     width: 100%;
-    padding: var(--s-1) var(--s-2);
-    margin-bottom: 2px;
+    padding: var(--s-2);
+    font-size: var(--fs-sm);
     text-align: left;
     color: var(--fg-0);
     background: var(--bg-2);
     border: 1px solid var(--border);
-    border-radius: var(--r-sm);
+    border-radius: var(--r-md);
   }
-  .jobrow:hover {
-    background: var(--bg-3);
+  .job:hover {
+    border-color: var(--border-strong);
   }
-  .jobrow.sel {
-    border-color: var(--accent);
+  .job.sel {
+    background: var(--tool-wash);
+    border-color: var(--tool-line);
   }
-  .jname {
-    font-weight: var(--fw-medium);
-  }
-  .after {
-    flex-basis: 100%;
-    font-size: var(--fs-xs);
-    color: var(--fg-2);
-  }
-  .detail header {
+  .jtop {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
     gap: var(--s-2);
-    margin-bottom: var(--s-3);
   }
-  .dname {
-    padding: 0;
-    font-size: var(--fs-lg);
-    font-weight: var(--fw-semibold);
-    color: var(--fg-0);
-    background: none;
-    border: none;
-    text-align: left;
-    overflow-wrap: anywhere;
-  }
-  .dname:hover {
-    color: var(--accent);
-  }
-  .tbl {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: var(--fs-sm);
-  }
-  .tbl th,
-  .tbl td {
-    padding: var(--s-1) var(--s-2) var(--s-1) 0;
-    text-align: left;
-    vertical-align: top;
-    border-bottom: 1px solid var(--border);
-    overflow-wrap: anywhere;
-  }
-  .tbl th {
+  .jname {
+    flex: 1;
+    min-width: 0;
     font-weight: var(--fw-medium);
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
   .tbl tr.missing td,
   .tbl tr.unknown td {
     color: var(--err);
   }
-  .matrix thead th {
-    font-size: var(--fs-xs);
-    color: var(--fg-2);
-  }
   .scroll {
     overflow-x: auto;
-  }
-  .plain {
-    margin: 0;
-    padding-left: var(--s-4);
   }
   .steps {
     margin: 0;
@@ -766,7 +626,7 @@
     align-items: baseline;
     gap: var(--s-2);
     width: 100%;
-    padding: 2px var(--s-1);
+    padding: var(--s-1) var(--s-2);
     text-align: left;
     color: var(--fg-0);
     background: none;
@@ -796,7 +656,7 @@
     overflow-wrap: anywhere;
   }
   .snote {
-    margin-left: calc(3.5em + var(--s-3));
+    margin-left: calc(3.5em + var(--s-4));
     font-size: var(--fs-xs);
     color: var(--fg-2);
   }

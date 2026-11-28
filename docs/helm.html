@@ -93,14 +93,14 @@
 <p>Save the current layers, <code>--set</code> lines and release options as a named profile — "dev", "prod", "prod-eu" — and switch between them from the profile menu. Profiles are stored in your user settings, keyed by the chart's folder, never in the repository. Compare two profiles' renders in <a href="compare.html">Compare</a>. Forget old ones in <a href="settings.html">Settings</a>. Deleting a profile offers <strong>Undo</strong> for a few seconds.</p>
 
 <h3 id="whatif">What-if edits<a class="anchor" href="#whatif">#</a></h3>
-<p>If a template or values file of the chart is open with <a href="workspace.html#whatif">what-if edits</a>, the render uses the edited text. The header says <strong>What-if</strong> with the number of files involved. It is the quickest way to answer "what happens if I change this?" without touching the chart.</p>
+<p>If a template or values file of the chart is open with <a href="workspace.html#whatif">what-if edits</a>, the render uses the edited text. The header says <strong>What-if</strong> with the number of files involved, and <strong>Reset</strong> beside it returns them to what is on disk. It is the quickest way to answer "what happens if I change this?" without touching the chart.</p>
 
 <h2 id="tabs">What you see<a class="anchor" href="#tabs">#</a></h2>
 <h3 id="rendered">Rendered<a class="anchor" href="#rendered">#</a></h3>
-<p>The manifest exactly as <code>helm template</code> prints it, with a list of documents grouped by the template that produced them. Click one to jump to it; <strong>Copy all</strong> copies the whole manifest.</p>
+<p>The manifest exactly as <code>helm template</code> prints it, with a list of documents grouped by the template that produced them, each with an icon for its kind. Click one to jump to it; its template and name show above the output. <strong>Copy all</strong> copies the whole manifest.</p>
 
 <h3 id="values">Values and provenance<a class="anchor" href="#values">#</a></h3>
-<p>The final merged <code>.Values</code>. Hover any line to see which layer set it and every earlier layer it overrode. Provenance covers what Helm does quietly:</p>
+<p>The final merged <code>.Values</code>. Hover any line to see which layer set it and every earlier layer it overrode. Each layer has a colour, the same on its row in the left panel. Provenance covers what Helm does quietly:</p>
 <ul>
   <li><code>null</code> in a later file deleting a key;</li>
   <li>subchart defaults, and values passed down to subcharts;</li>

@@ -263,13 +263,27 @@ change to this file and `tokens.css` together.
   and Compare puts its sides one under the other, the changes above
   the code and one side at a time (Right first). The rail stays as the
   user left it.
-- **Lens views** (Argo, Pipeline, Compose, Ansible) use `LensView`
-  (`PanelHeader`, what-if overrides, reload counter) and `LensGrid` or
-  `ThreePanes` (side · main · detail, one remembered size for all of
-  them). New lens views follow the same frame.
+- **Lens views** (Helm, Kustomize, Argo, Pipeline, Compose, Ansible)
+  use `LensView` (`PanelHeader`, what-if overrides, reload counter) or
+  a header of their own, and `ThreePanes`: framed panes on the view's
+  ground with a gap between them, the main and detail panes lined
+  along the top in the view's colour, the details in the colour of
+  what is selected (a job's group, a failed step's red). A pane's views
+  are a `soft` `SegmentedControl` with icons and counts in a strip at
+  its top; the details open with `DetailHead`. `LensGrid` adds the
+  shared parts of a side · main · detail lens (folding sections, value
+  rows edge to edge, tables, rows, tags, a code block). Helm's values
+  layers are rows washed in their values' colour; Kustomize lists its
+  layers in the order they apply (read from its kustomization files)
+  and its patches; both list documents with kind tiles and name the
+  one shown over the output. Resources' inventory: a ring of kinds
+  beside the images, requests as bars scaled to the largest, a pane
+  per table lined in its own hue. New lens views follow the same frame.
 - **A view's header** is `PanelHeader`: icon, name, what is known
-  under it (counts, a **What-if · N** badge with a reset beside it in
-  the lens views), actions on the right, the primary one last.
+  under it (counts, state), actions on the right, the primary one
+  last. A lens view's actions start with `WhatIf` (features/shared): a
+  solid **What-if · N** badge and Reset, while edits in open tabs feed
+  it.
 - **Workspace views** (3.11.0). The file view: breadcrumb, kind and
   state badges, and **Match N of M** with previous and next while a
   Search hit is open in it. Problems: three summary cards (by severity,
@@ -296,13 +310,15 @@ Build once in `frontend/src/lib/components` and reuse:
 |---|---|
 | `Button` | Actions with text (primary, secondary, ghost; `sm`). Primary is solid in the tool's colour, one per view |
 | `IconButton` | Icon-only actions; always a `label` (also its tooltip). `box` frames it, for a row of framed buttons; `active` is on (a soft fill in the tool's colour) |
-| `Tabs`, `SegmentedControl` | Switching views of the same thing; exclusive choices. The choice made is solid in the tool's colour; `soft` gives it a soft fill, for a setting (an interface size, local or UTC) rather than what the view shows. An option's `count` follows its label, `countTone` err or warn when it counts problems |
+| `Tabs`, `SegmentedControl` | Switching views of the same thing; exclusive choices. The choice made is solid in the tool's colour; `soft` gives it a soft fill, for a setting (an interface size, local or UTC) or the views of a pane in its header strip (a lens view's). An option's `count` follows its label, `countTone` err or warn when it counts problems |
 | `WorkTabStrip` + `WorkTabs` (features/shared) | Several of the same work open at once in one tool (pastes, comparisons, logs; decision 97): one store and strip, each tab's component kept mounted and hidden when not current. `fresh()` shows an empty one (the current tab if it is); `wantFreshTab(tool)` asks a tool for one once it is open, for the palette's Ctrl+Enter |
 | `Select`, `Toggle`, `SearchInput` | Form controls (Bits UI underneath). `SearchInput` `large` is the one search a page is built around (Home's): taller, bigger text, the icon in the accent; `end` puts something after the field, such as the shortcut that does more |
 | a plain `<input>`, `<textarea>`, `<select>`, checkbox | Text fields and native menus: global.css gives every one the same frame (`--control-h` high, on `--bg-1`), hover and focus (border colour plus `--focus-ring`), with no weight, so a view writes only what differs. A wrong value: `aria-invalid="true"` (the error colour and `--invalid-ring`) and an inline `ErrorNote` under the field saying how to fix it. A field inside its own framed box sets `box-shadow: none` and the box shows the focus (`:focus-within`). A checkbox is a small frame, filled in the tool's colour with a tick when on |
 | `Chip` | A small choice in a row: a suggestion (a preset; `selected` marks the one in use) or a toggle (`pressed`: a flag, a weekday), one look: on, a soft fill, an edge in the tool's colour and a tick. `square` for one letter (no tick), `mono` for code |
 | `SplitPane` | Two resizable panes: drag, arrow keys (Shift, Home, End), double click or Enter to reset; `direction`, `stackBelow`, `flush` (a line, for panes that touch), `px` (a side panel's width), `initialStacked`; sizes persisted by `id`, side by side and stacked apart. Hot (hover, drag, focus), the divider is a soft strip with a line in the tool's colour; while dragging, a badge shows the first pane's share |
-| `ThreePanes` | Side · main · detail, each resizable: the frame of the lens views |
+| `ThreePanes` | Side · main · detail, each resizable: the frame of the lens views. Framed panes (`--bg-2`, `--r-lg`) on `--bg-1`, the gap between them the handle; main and detail lined 3 px along the top in the tool's colour, `detailTool` for the details' own (`detailStatus` keeps a status colour with tool colours off) |
+| `LensGrid` | A lens on `ThreePanes` with its shared parts: side sections that fold, `.lead`, `.note`, `dl` value rows (edge to edge in the details), `.bar` (a pane's header strip), `.tbl`, `.trow`, `.tag`, `.params`, `.block` (code), `.hcard` (a card in a hue) |
+| `DetailHead` | The top of a details pane: a solid small `Tile` in what is selected's colour, its name (a button when it opens where it is written), then badges |
 | `PanelHeader` | The strip at the top of a view: its icon on a solid `lg` `Tile` (or `lead`, a file-type logo), the title with `meta` under it, `actions` on the right. On `--tool-wash`, dotted towards the right (`.dotted` in global.css: the tool's colour, gone with tool colours off). Every view but the file view uses it; the file view's breadcrumb strip has the same ground |
 | `Menu` | A button that opens a menu of named actions: the "…" at the end of a toolbar, for what doesn't earn a button. One main action per view as a button, the rest here |
 | `foldSections` (lib/actions) | On the side panel of a lens view: each `section > h3` folds (remembered per view), and Problems comes first when it has any |

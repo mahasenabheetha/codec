@@ -1,9 +1,9 @@
 <script lang="ts">
-  import RotateCcw from '@lucide/svelte/icons/rotate-ccw'
+  import FileText from '@lucide/svelte/icons/file-text'
   import IconButton from '../../lib/components/IconButton.svelte'
   import { toolCommands } from '../shared/tool.svelte'
-  import Badge from '../../lib/components/Badge.svelte'
   import PanelHeader from '../../lib/components/PanelHeader.svelte'
+  import WhatIf from '../shared/WhatIf.svelte'
   import Workflow from '@lucide/svelte/icons/workflow'
   import type { ArgoSource } from '../../lib/api/argo'
   import { layout } from '../../lib/stores/layout.svelte'
@@ -58,12 +58,10 @@
   <PanelHeader icon={Workflow} title="Argo · {path.split('/').pop()}">
     {#snippet meta()}
       <span role="status">{status}</span>
-      {#if edited.length}
-        <span class="whatif" title={'What-if edits in open tabs, never saved:\n' + edited.join('\n')}>
-          <Badge tone="warn">What-if · {edited.length}</Badge>
-          <IconButton icon={RotateCcw} label="Reset the what-if edits ({edited.length} {edited.length === 1 ? 'file' : 'files'})" size="sm" onclick={resetEdits} />
-        </span>
-      {/if}
+    {/snippet}
+    {#snippet actions()}
+      <WhatIf files={edited} onreset={resetEdits} />
+      <IconButton icon={FileText} box tone="open" label="Open the YAML in the editor" onclick={() => layout.openFile(path)} />
     {/snippet}
   </PanelHeader>
   <div class="body">
@@ -72,11 +70,6 @@
 </div>
 
 <style>
-  .whatif {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-  }
   .view {
     height: 100%;
     display: flex;

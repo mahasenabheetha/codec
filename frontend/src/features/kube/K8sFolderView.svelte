@@ -77,7 +77,7 @@
       {#if loading && data}<Working label="Reading…" />{/if}
     {/snippet}
     {#snippet actions()}
-      <IconButton icon={RefreshCw} label="Reload" size="sm" onclick={load} />
+      <IconButton icon={RefreshCw} box label="Reload" onclick={load} />
     {/snippet}
   </PanelHeader>
   {#if error}
