@@ -120,16 +120,36 @@ export function toOKLCH({ r, g, b }: RGB): [number, number, number] {
   return [L, C, C < 1e-4 ? 0 : ((Math.atan2(Bk, A) * 180) / Math.PI + 360) % 360]
 }
 
-export function fromOKLCH(L: number, C: number, H: number): Omit<RGB, 'a'> {
+function linearFromOKLCH(L: number, C: number, H: number): [number, number, number] {
   const A = C * Math.cos((H * Math.PI) / 180)
   const B = C * Math.sin((H * Math.PI) / 180)
   const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3
   const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3
   const s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3
-  const R = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s
-  const G = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s
-  const Bl = -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s
+  return [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ]
+}
+
+export function fromOKLCH(L: number, C: number, H: number): Omit<RGB, 'a'> {
+  const [R, G, Bl] = linearFromOKLCH(L, C, H)
   return { r: clamp(gam(R), 0, 1) * 255, g: clamp(gam(G), 0, 1) * 255, b: clamp(gam(Bl), 0, 1) * 255 }
+}
+
+/** The most chroma, up to C, that L and H take in sRGB; clamping the
+ *  channels instead would shift the hue. */
+function inGamut(L: number, C: number, H: number): number {
+  const fits = (c: number) => linearFromOKLCH(L, c, H).every((v) => v >= -1e-4 && v <= 1 + 1e-4)
+  if (fits(C)) return C
+  let [lo, hi] = [0, C]
+  for (let i = 0; i < 20; i++) {
+    const mid = (lo + hi) / 2
+    if (fits(mid)) lo = mid
+    else hi = mid
+  }
+  return lo
 }
 
 /** Every common way to write c, for copying. */
@@ -223,6 +243,23 @@ export function scale(c: RGB): { step: number; colour: RGB }[] {
   return steps.map(([step, L]) => {
     const ease = 1 - Math.abs(L - 0.6) / 0.6
     return { step, colour: { ...fromOKLCH(L, C * Math.max(0.15, ease), H), a: 1 } }
+  })
+}
+
+/** Colours that go with c: its hue turned in OKLCH at the same lightness,
+ *  with chroma lowered where the turned hue can't take as much. */
+export function harmony(c: RGB): { name: string; colour: RGB }[] {
+  const [L, C, H] = toOKLCH(c)
+  const turns: [string, number][] = [
+    ['complement', 180],
+    ['analogous', -30],
+    ['analogous', 30],
+    ['triad', 120],
+    ['triad', -120],
+  ]
+  return turns.map(([name, d]) => {
+    const h = (H + d + 360) % 360
+    return { name, colour: { ...fromOKLCH(L, inGamut(L, C, h), h), a: 1 } }
   })
 }
 

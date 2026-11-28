@@ -94,6 +94,29 @@ All notable changes to codec are documented here. The format follows
   badge, and **Send to** is a row of the first few tools under an
   output, the rest in a menu. Options that do not fit a tool's header
   sit on a strip under it.
+- **Time.** Timestamp shows the day on a month calendar and the time
+  around the world in the zones you keep in Zones, which are now a card
+  each. Formats colours each part of a format string (year, month,
+  day, hour and so on) the same way in every language, with a key.
+  Cron shows its five fields in colours, and a week grid of the hours
+  it fires in.
+- **Encode & hash.** Hash shows each algorithm as a row in its own
+  colour, with a fingerprint of the digest as coloured cells. Password
+  colours digits and symbols, shows strength as a gauge, and puts its
+  options in their own pane. Checksum, htpasswd, Secrets, URL, Hex and
+  UUID take the same look, with their options in the panes.
+- **Network.** CIDR shows its facts as cards you can copy, the address
+  as a grid of bits (network and host), the subnets as a coloured strip
+  and a table, and whether an address is inside as a card. IP shows the
+  same bit grid.
+- **Commands, Regex, QR code and Colour.** Commands colours each part
+  of an explanation by its kind and offers the safer command as a card.
+  Regex colours each group the same in the text, a legend and the
+  results, and says it runs in linear time. QR code picks error
+  correction from four buttons and shows the code on its tool's colour.
+  Colour shows a large swatch, the contrast ratio large with its checks,
+  the step nearest the colour among its shades, **Copy as CSS** for the
+  shades, and harmony colours (the complement, analogous and triad).
 
 ## [3.11.0] - 2026-11-27
 

@@ -4,6 +4,8 @@
   import ScanQrCode from '@lucide/svelte/icons/scan-qr-code'
   import Badge from '../../lib/components/Badge.svelte'
   import Button from '../../lib/components/Button.svelte'
+  import Card from '../../lib/components/Card.svelte'
+  import Tile from '../../lib/components/Tile.svelte'
   import EmptyState from '../../lib/components/EmptyState.svelte'
   import IconButton from '../../lib/components/IconButton.svelte'
   import { readQR, type QRMeaning } from '../../lib/api/qr'
@@ -160,7 +162,12 @@
         <ErrorBanner error={job.error} />
       {:else if result}
         <div class="result">
-          <code class="text">{result.text}</code>
+          <Card hue>
+            <div class="said">
+              <Tile icon={ScanQrCode} size="md" solid />
+              <code class="text">{result.text}</code>
+            </div>
+          </Card>
           {#if rows.length}<ValueRows {rows} />{/if}
           {#if result.meaning.kind === 'otpauth'}<p class="hint">This sets up an authenticator: anyone with it can make your codes.</p>{/if}
         </div>
@@ -178,12 +185,15 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    margin: var(--s-3);
     padding: var(--s-3);
-    border-radius: var(--r-md);
+    background: var(--tool-wash);
+    border: 1px dashed var(--tool-line);
+    border-radius: var(--r-lg);
   }
   .drop.over {
-    outline: 2px dashed var(--accent);
-    outline-offset: -6px;
+    border-color: var(--tool-accent);
+    border-style: solid;
   }
   img {
     max-width: 100%;
@@ -200,8 +210,16 @@
     flex-direction: column;
     gap: var(--s-3);
   }
+  .said {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--s-3);
+    padding: var(--s-3);
+  }
   .text {
-    font-size: var(--fs-md);
+    min-width: 0;
+    align-self: center;
+    font-size: var(--fs-lg);
     color: var(--fg-0);
     overflow-wrap: anywhere;
     user-select: all;

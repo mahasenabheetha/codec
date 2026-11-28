@@ -110,9 +110,11 @@
 
 {#snippet controls()}
   <ToolTabs {tool} />
-  <span class="divider" aria-hidden="true"></span>
+{/snippet}
+{#snippet actions()}
   <SegmentedControl
     label="HTTP mode"
+    soft
     bind:value={mode}
     options={[
       { value: 'curl', label: 'curl → fetch', title: 'A curl command as JavaScript fetch' },
@@ -123,7 +125,7 @@
 {/snippet}
 
 {#if mode === 'status'}
-  <ToolLayout {tool} {controls}>
+  <ToolLayout {tool} {controls} {actions}>
     {#snippet body()}
       <LineInput bind:value={find.input} bind:field label="Status code or words" onclear={clear} placeholder="502, 4 for every 4xx, or words: gateway, rate limit, timeout">
         <p class="hint">A code, its first digits, or words from its name, meaning or usual cause.</p>
@@ -152,7 +154,7 @@
     {/snippet}
   </ToolLayout>
 {:else}
-  <ToolLayout {tool} {controls}>
+  <ToolLayout {tool} {controls} {actions}>
     {#snippet input()}
       <InputPane
         session={job}
@@ -189,11 +191,6 @@
 {/if}
 
 <style>
-  .divider {
-    width: 1px;
-    height: 20px;
-    background: var(--border);
-  }
   .hint,
   .meta {
     font-size: var(--fs-sm);

@@ -2,20 +2,27 @@
   import Copy from '@lucide/svelte/icons/copy'
   import Ellipsis from '@lucide/svelte/icons/ellipsis'
   import Eraser from '@lucide/svelte/icons/eraser'
+  import Info from '@lucide/svelte/icons/info'
+  import List from '@lucide/svelte/icons/list'
   import Terminal from '@lucide/svelte/icons/terminal'
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert'
+  import Wand from '@lucide/svelte/icons/wand-sparkles'
   import { tick, untrack } from 'svelte'
   import { isAbort } from '../../lib/api/client'
   import { commandSuggestions, commandTool, commandTools, explainCommand, type Explanation, type Suggestions, type Tool, type ToolInfo } from '../../lib/api/commands'
+  import Badge from '../../lib/components/Badge.svelte'
   import Button from '../../lib/components/Button.svelte'
+  import Chip from '../../lib/components/Chip.svelte'
   import CodeView from '../../lib/components/CodeView.svelte'
   import EmptyState from '../../lib/components/EmptyState.svelte'
   import IconButton from '../../lib/components/IconButton.svelte'
   import Popover from '../../lib/components/Popover.svelte'
   import SegmentedControl from '../../lib/components/SegmentedControl.svelte'
   import SplitPane from '../../lib/components/SplitPane.svelte'
+  import Tile from '../../lib/components/Tile.svelte'
   import ToolLayout from '../shared/ToolLayout.svelte'
   import { handoff } from '../../lib/stores/handoff.svelte'
-  import { toolById } from '../../lib/tools'
+  import { hueVar, toolById, type Hue } from '../../lib/tools'
   import { copyText } from '../../lib/utils/clipboard'
   import Pane from '../shared/Pane.svelte'
   import { cleared, toolCommands, toolShortcuts, toolStatus } from '../shared/tool.svelte'
@@ -177,6 +184,10 @@
   const marks = $derived([lineMarks(ex.parts, hovered), placeholderKeys])
   const holes = $derived([...new Set(placeholders(line))])
   const groups = $derived(sections(tools))
+  const groupHue: Record<string, Hue> = { git: 'orchid', kubernetes: 'indigo', containers: 'cyan', linux: 'lime' }
+  const risk = $derived(ex.segments.some((s) => s.danger?.level === 'danger' || ex.parts.slice(s.from, s.to).some((p) => p.danger?.level === 'danger')) ? 'danger' : ex.segments.some((s) => s.danger || ex.parts.slice(s.from, s.to).some((p) => p.danger)) ? 'caution' : null)
+  const partCount = $derived(ex.parts.filter((p) => p.kind !== 'operator').length)
+  const toLook = $derived(ex.parts.filter((p) => p.danger).length)
 
   toolCommands(() => active, () => [
     { id: 'commands.copy', title: 'Commands: Copy the command', group: 'Commands', run: () => copy('bash') },
@@ -200,7 +211,8 @@
 
 <ToolLayout {tool}>
   {#snippet actions()}
-      <Button size="sm" variant="ghost" tone="copy" icon={Copy} disabled={!line.trim()} onclick={() => copy('bash')}>Copy</Button>
+      <IconButton icon={Copy} tone="copy" box label="Copy the command" shortcut="Alt+C" disabled={!line.trim()} onclick={() => copy('bash')} />
+      <IconButton icon={Eraser} tone="clear" box label="Clear the line" shortcut="Escape" disabled={!line} onclick={clear} />
       <Popover side="bottom" align="end" bind:open={more}>
         {#snippet trigger(props)}
           <IconButton {...props} icon={Ellipsis} label="More" size="sm" />
@@ -211,13 +223,26 @@
           </button>
         </div>
       </Popover>
-      <Button size="sm" variant="ghost" tone="clear" icon={Eraser} disabled={!line} title="Clear the line (Esc)" onclick={clear}>Clear</Button>
   {/snippet}
   {#snippet body()}
 
-  <section class="line" aria-label="Command">
-    <CodeView bind:this={editor} bind:value={line} label="Command" language="shell" extensions={marks} placeholder="Type or paste a command — git log --oneline -10, kubectl get pods -n shop …" wrap />
-  </section>
+  <div class="top">
+    <section class="line" aria-label="Command">
+      <Tile icon={Terminal} size="sm" solid />
+      <div class="editor">
+        <CodeView bind:this={editor} bind:value={line} label="Command" language="shell" extensions={marks} placeholder="Type or paste a command — git log --oneline -10, kubectl get pods -n shop …" wrap />
+      </div>
+      {#if risk}<Badge tone={risk === 'danger' ? 'err' : 'warn'} icon={TriangleAlert}>{risk === 'danger' ? 'Risky' : 'Careful'}</Badge>{/if}
+      <Button size="sm" tone="copy" icon={Copy} disabled={!line.trim()} onclick={() => copy('bash')}>Copy</Button>
+      <Button size="sm" variant="ghost" disabled={!line.trim()} onclick={() => copy('powershell')} title="PowerShell 7: quoted its way, NAME=value as $env:">Copy for PowerShell</Button>
+    </section>
+    <div class="try">
+      <span class="dim">Try</span>
+      {#each examples as e (e)}
+        <Chip mono selected={line.trim() === e} onclick={() => (line = e)}>{e}</Chip>
+      {/each}
+    </div>
+  </div>
 
   <div class="body">
     <SplitPane id="commands">
@@ -229,8 +254,8 @@
               label="Build or find a command"
               bind:value={view}
               options={[
-                { value: 'build', label: 'Build' },
-                { value: 'sheet', label: 'Cheat sheet' },
+                { value: 'build', label: 'Build', icon: Wand },
+                { value: 'sheet', label: 'Cheat sheet', icon: List },
               ]}
             />
           {/snippet}
@@ -244,18 +269,20 @@
             <div class="start">
               <p class="hint">Start from a tool, type a command above, or <button type="button" class="link" onclick={openSheet}>find one by what it does</button>.</p>
               {#each groups as g (g.group)}
-                <h3>{g.label}</h3>
-                {#each g.categories as c (c.category)}
-                  {#if c.label}<h4>{c.label}</h4>{/if}
-                  <div class="tools">
-                    {#each c.tools as t (t.name)}
-                      <button type="button" class="tool-card" onclick={() => start(t.name)}>
-                        <code>{t.name}</code>
-                        <span>{t.summary}</span>
-                      </button>
-                    {/each}
-                  </div>
-                {/each}
+                <div class="group hued" style:--tool={hueVar(groupHue[g.group] ?? 'indigo')}>
+                  <h3><span class="sw" aria-hidden="true"></span>{g.label}<Badge>{g.categories.reduce((n, c) => n + c.tools.length, 0)}</Badge></h3>
+                  {#each g.categories as c (c.category)}
+                    {#if c.label}<h4>{c.label}</h4>{/if}
+                    <div class="tools">
+                      {#each c.tools as t (t.name)}
+                        <button type="button" class="tool-card" onclick={() => start(t.name)}>
+                          <code>{t.name}</code>
+                          <span>{t.summary}</span>
+                        </button>
+                      {/each}
+                    </div>
+                  {/each}
+                </div>
               {/each}
             </div>
           {/if}
@@ -264,16 +291,14 @@
       {/snippet}
       {#snippet second()}
         <Pane title="Explanation">
+          {#snippet lead()}<Tile icon={Info} size="sm" />{/snippet}
+          {#snippet meta()}
+            {#if ex.segments.length}{partCount} {partCount === 1 ? 'part' : 'parts'}{#if toLook}&nbsp;· {toLook} to look at{/if}{/if}
+          {/snippet}
           {#if ex.segments.length}
             <ExplainPane {ex} bind:hovered {focus} onfocus={(i) => (focus = i)} />
           {:else}
-            <EmptyState icon={Terminal} title="What a command does" description="Each part of the line gets a sentence: the command, its flags and values, pipes and redirections. Risky ones are marked, with a safer way.">
-              <div class="examples">
-                {#each examples as e (e)}
-                  <button type="button" class="example" onclick={() => (line = e)}><code>{e}</code></button>
-                {/each}
-              </div>
-            </EmptyState>
+            <EmptyState icon={Terminal} title="What a command does" description="Each part of the line gets a sentence: the command, its flags and values, pipes and redirections. Risky ones are marked, with a safer way." />
           {/if}
         </Pane>
       {/snippet}
@@ -312,12 +337,40 @@
     font-size: var(--fs-xs);
     color: var(--fg-2);
   }
-  .line {
+  .top {
     flex: none;
-    height: 84px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-2);
+  }
+  /* The line itself, on the darkest ground, with the tool's line on top. */
+  .line {
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+    padding: var(--s-2) var(--s-3);
+    background: var(--bg-0);
     border: 1px solid var(--border);
-    border-radius: var(--r-md);
-    overflow: hidden;
+    border-top: 3px solid var(--tool-line);
+    border-radius: var(--r-lg);
+  }
+  .editor {
+    flex: 1;
+    min-width: 0;
+    height: 64px;
+    display: flex;
+    flex-direction: column;
+  }
+  .try {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-1);
+  }
+  .dim {
+    margin-right: var(--s-1);
+    font-size: var(--fs-xs);
+    color: var(--fg-2);
   }
   .body {
     flex: 1;
@@ -347,12 +400,21 @@
     color: var(--fg-1);
   }
   h3 {
-    margin: var(--s-3) 0 var(--s-1);
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    margin: var(--s-4) 0 var(--s-1);
     font-size: var(--fs-xs);
     font-weight: var(--fw-semibold);
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: var(--fg-2);
+    color: var(--fg-1);
+  }
+  .sw {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    background: var(--tool-accent);
   }
   h4 {
     margin: var(--s-2) 0 var(--s-1);
@@ -372,36 +434,19 @@
     padding: var(--s-2) var(--s-3);
     text-align: left;
     color: var(--fg-1);
-    background: var(--bg-1);
-    border: 1px solid var(--border);
+    background: var(--tool-wash);
+    border: 1px solid var(--tool-line);
     border-radius: var(--r-md);
   }
   .tool-card:hover {
-    border-color: var(--accent);
+    border-color: var(--tool-accent);
   }
   .tool-card code {
     font-family: var(--font-mono);
     font-weight: var(--fw-semibold);
-    color: var(--fg-0);
+    color: var(--tool-accent);
   }
   .tool-card span {
     font-size: var(--fs-sm);
-  }
-  .examples {
-    display: flex;
-    flex-direction: column;
-    gap: var(--s-1);
-    align-items: center;
-  }
-  .example {
-    padding: 2px var(--s-2);
-    background: var(--bg-2);
-    border: none;
-    border-radius: var(--r-sm);
-  }
-  .example code {
-    font-family: var(--font-mono);
-    font-size: var(--fs-sm);
-    color: var(--fg-0);
   }
 </style>

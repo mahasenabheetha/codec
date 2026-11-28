@@ -1,20 +1,22 @@
 <script lang="ts">
   import Chip from '../../lib/components/Chip.svelte'
   import { untrack } from 'svelte'
+  import CircleCheck from '@lucide/svelte/icons/circle-check'
   import Copy from '@lucide/svelte/icons/copy'
   import Eraser from '@lucide/svelte/icons/eraser'
   import Lightbulb from '@lucide/svelte/icons/lightbulb'
   import Regex from '@lucide/svelte/icons/regex'
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert'
+  import Badge from '../../lib/components/Badge.svelte'
   import Button from '../../lib/components/Button.svelte'
+  import Card from '../../lib/components/Card.svelte'
   import CodeView from '../../lib/components/CodeView.svelte'
   import EmptyState from '../../lib/components/EmptyState.svelte'
   import IconButton from '../../lib/components/IconButton.svelte'
   import SegmentedControl from '../../lib/components/SegmentedControl.svelte'
   import ToolLayout from '../shared/ToolLayout.svelte'
-  import Toggle from '../../lib/components/Toggle.svelte'
   import { runRegex, type RegexNode, type RegexResponse, type Style } from '../../lib/api/regex'
-  import { toolById } from '../../lib/tools'
+  import { hueVar, toolById } from '../../lib/tools'
   import { copyText } from '../../lib/utils/clipboard'
   import Pane from '../shared/Pane.svelte'
   import ErrorBanner from '../shared/ErrorBanner.svelte'
@@ -23,7 +25,7 @@
   import { samples } from '../shared/samples'
   import { toolCommands, toolShortcuts, toolStatus } from '../shared/tool.svelte'
   import ExplainTree from './ExplainTree.svelte'
-  import { matchMarks } from './marks'
+  import { groupHue, matchMarks } from './marks'
 
   let { active }: { active: boolean } = $props()
 
@@ -60,6 +62,7 @@
   const res = $derived(job.result)
   const matches = $derived(res?.result?.matches ?? [])
   const groupCount = $derived(Math.max(0, (res?.result?.groups.length ?? 1) - 1))
+  const groupNames = $derived(res?.result?.groups.slice(1) ?? [])
   const group = $derived(hovered?.group ?? hoverGroup)
   const marks = $derived(matchMarks(matches, selected, group))
   // The hovered part, for the highlight behind the pattern field.
@@ -77,11 +80,11 @@
   const replaceHint = 'Replace with — optional: $1, ${name}, \\1 or \\g<name>'
   const replaceHelp = "Under the pattern. $1 or ${1} is group 1, ${name} a named group, $0 the whole match; Python's \\1 and \\g<name> work too."
 
-  const flagInfo: [string, string][] = [
-    ['i', 'Ignore case'],
-    ['m', '^ and $ match at every line break'],
-    ['s', '. matches line breaks too'],
-    ['x', 'Ignore whitespace and # comments in the pattern (Python / .NET / JavaScript style)'],
+  const flagInfo: [string, string, string][] = [
+    ['m', '^ and $ match at every line break', 'multi-line'],
+    ['i', 'Ignore case', 'ignore case'],
+    ['s', '. matches line breaks too', 'dot all'],
+    ['x', 'Ignore whitespace and # comments in the pattern (Python / .NET / JavaScript style)', 'spaced'],
   ]
 
   function sample() {
@@ -123,12 +126,10 @@
           { value: 'pcre', label: 'Python / .NET / JS', title: 'Lookarounds, backreferences, atomic groups; stopped after 2 seconds if it backtracks badly' },
         ]}
       />
-      <div class="flags" role="group" aria-label="Flags">
-        {#each flagInfo as [f, info] (f)}
-          <Chip square mono pressed={flags[f]} aria-label="{f}: {info}" title={info} disabled={f === 'x' && style === 'go'} onclick={() => (flags[f] = !flags[f])}>{f}</Chip>
-        {/each}
-      </div>
-      <Toggle label="All matches" bind:checked={all} title="Off: only the first match" />
+  {/snippet}
+  {#snippet actions()}
+    <Button size="sm" icon={Copy} tone="copy" disabled={!pattern} onclick={() => copyText(pattern, 'Pattern')}>Copy pattern</Button>
+    <IconButton icon={Eraser} tone="clear" label="Clear the test text" shortcut="Escape" disabled={!job.input} onclick={clear} />
   {/snippet}
   {#snippet input()}
         <div class="left">
@@ -151,8 +152,26 @@
                   oninput={(e) => (scrollX = e.currentTarget.scrollLeft)}
                 />
               </div>
-              <span class="slash" aria-hidden="true">/{flagText}</span>
-              <IconButton icon={Copy} tone="copy" label="Copy pattern" size="sm" disabled={!pattern} onclick={() => copyText(pattern, 'Pattern')} />
+              <span class="slash" aria-hidden="true">/<b>{flagText}</b></span>
+            </div>
+            <div class="flags">
+              <span class="dim">Flags</span>
+              <div class="chips" role="group" aria-label="Flags">
+                {#each flagInfo as [f, info, short] (f)}
+                  <Chip mono pressed={flags[f]} aria-label="{f}: {info}" title={info} disabled={f === 'x' && style === 'go'} onclick={() => (flags[f] = !flags[f])}>{f} · {short}</Chip>
+                {/each}
+                <Chip pressed={all} title="Off: only the first match" onclick={() => (all = !all)}>All matches</Chip>
+              </div>
+              {#if groupNames.length}
+                <div class="legend" aria-label="Groups">
+                  {#each groupNames as name, gi (gi)}
+                    <!-- svelte-ignore a11y_no_static_element_interactions -->
+                    <span class="gkey hued" class:lit={group === gi + 1} style:--tool={hueVar(groupHue(gi + 1))} onpointerenter={() => (hoverGroup = gi + 1)} onpointerleave={() => (hoverGroup = null)}>
+                      <span class="sw" aria-hidden="true"></span>{name || `group ${gi + 1}`}
+                    </span>
+                  {/each}
+                </div>
+              {/if}
             </div>
             {#if res?.error}
               <div class="err">
@@ -170,11 +189,18 @@
           </section>
 
           <Pane title="Test text">
-            {#snippet meta()}{sizeLabel(job.input)}{/snippet}
-            {#snippet actions()}
-              <IconButton icon={Eraser} tone="clear" label="Clear" shortcut="Escape" size="sm" disabled={!job.input} onclick={clear} />
+            {#snippet meta()}
+              {#if res?.result && job.input}<Badge>{matches.length}{res.result.truncated ? '+' : ''} {matches.length === 1 ? 'match' : 'matches'}</Badge>{/if}
+              {sizeLabel(job.input)}
             {/snippet}
             <CodeView bind:this={editor} bind:value={job.input} label="Test text" placeholder="Lines to test the pattern on — matches light up as you type" extensions={marks} wrap />
+            <div class="speed">
+              <Card hue status={style === 'go' ? 'ok' : 'warn'}>
+                <p class="said">
+                  {#if style === 'go'}<CircleCheck size={16} /> Runs in linear time: RE2 never backtracks.{:else}<TriangleAlert size={16} /> Backtracks: a pattern that does so badly is stopped after 2 seconds.{/if}
+                </p>
+              </Card>
+            </div>
           </Pane>
         </div>
   {/snippet}
@@ -183,6 +209,7 @@
           {#snippet actions()}
             <SegmentedControl
               label="Show"
+              soft
               bind:value={view}
               options={[
                 { value: 'matches', label: `Matches${res?.result ? ' ' + res.result.matches.length + (res.result.truncated ? '+' : '') : ''}` },
@@ -240,16 +267,15 @@
                       <span class="line">line {m.line}</span>
                     </button>
                     {#if m.groups?.length}
-                      <table>
-                        <tbody>
-                          {#each m.groups as g (g.number)}
-                            <tr class:lit={group === g.number} onmouseenter={() => (hoverGroup = g.number)} onmouseleave={() => (hoverGroup = null)}>
-                              <th scope="row">{g.number}{g.name ? ' · ' + g.name : ''}</th>
-                              <td>{#if g.start < 0}<span class="none">no match</span>{:else if !g.text}<span class="none">empty</span>{:else}<code>{g.text}</code>{/if}</td>
-                            </tr>
-                          {/each}
-                        </tbody>
-                      </table>
+                      <div class="groups">
+                        {#each m.groups as g (g.number)}
+                          <!-- svelte-ignore a11y_no_static_element_interactions -->
+                          <div class="g hued" class:lit={group === g.number} style:--tool={hueVar(groupHue(g.number))} onpointerenter={() => (hoverGroup = g.number)} onpointerleave={() => (hoverGroup = null)}>
+                            <span class="gname">{g.name || g.number}</span>
+                            {#if g.start < 0}<span class="none">no match</span>{:else if !g.text}<span class="none">empty</span>{:else}<code>{g.text}</code>{/if}
+                          </div>
+                        {/each}
+                      </div>
                     {/if}
                   </li>
                 {/each}
@@ -262,8 +288,56 @@
 
 <style>
   .flags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-2) var(--s-3);
+  }
+  .chips,
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-1);
+  }
+  .legend {
+    margin-left: auto;
+  }
+  .dim {
+    font-size: var(--fs-xs);
+    color: var(--fg-2);
+  }
+  .sw {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    background: var(--tool-accent);
+  }
+  .gkey {
     display: inline-flex;
-    gap: 2px;
+    align-items: center;
+    gap: var(--s-1);
+    height: var(--control-h-sm);
+    padding: 0 var(--s-2);
+    font-size: var(--fs-xs);
+    color: var(--tool-accent);
+    background: var(--tool-accent-soft);
+    border: 1px solid var(--tool-line);
+    border-radius: var(--r-full);
+  }
+  .gkey.lit {
+    border-color: var(--tool-accent);
+  }
+  .speed {
+    flex: none;
+    padding: var(--s-2) var(--s-3) var(--s-3);
+  }
+  .said {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    margin: 0;
+    font-size: var(--fs-sm);
+    color: var(--fg-0);
   }
   .left {
     height: 100%;
@@ -285,10 +359,15 @@
     display: flex;
     align-items: center;
     gap: var(--s-1);
-    padding: 0 var(--s-1) 0 var(--s-2);
+    min-height: calc(var(--control-h) + 16px);
+    padding: 0 var(--s-3);
     background: var(--bg-0);
     border: 1px solid var(--border-strong);
-    border-radius: var(--r-md);
+    border-radius: var(--r-lg);
+  }
+  .slash b {
+    font-weight: var(--fw-semibold);
+    color: var(--tool-accent);
   }
   .pat:focus-within {
     border-color: var(--tool-accent, var(--accent));
@@ -407,12 +486,12 @@
     overflow: hidden;
   }
   .matches li.sel {
-    border-color: var(--accent);
+    border-color: var(--tool-accent);
   }
   .head {
     width: 100%;
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: var(--s-2);
     padding: var(--s-2) var(--s-3);
     text-align: left;
@@ -424,9 +503,16 @@
   }
   .n {
     flex: none;
-    min-width: 1.5em;
+    min-width: 20px;
+    height: 20px;
+    display: grid;
+    place-items: center;
+    font-family: var(--font-mono);
     font-size: var(--fs-xs);
-    color: var(--fg-2);
+    font-weight: var(--fw-bold);
+    color: var(--accent-fg);
+    background: var(--tool-accent);
+    border-radius: var(--r-sm);
   }
   .text {
     flex: 1;
@@ -440,29 +526,34 @@
     font-size: var(--fs-xs);
     color: var(--fg-2);
   }
-  table {
-    width: 100%;
-    border-collapse: collapse;
+  /* Each group in its colour, as in the legend and the test text. */
+  .groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: var(--s-1);
+    padding: 0 var(--s-3) var(--s-3);
+  }
+  .g {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding: var(--s-1) var(--s-2);
     font-size: var(--fs-sm);
+    background: var(--tool-accent-soft);
+    border: 1px solid transparent;
+    border-radius: var(--r-md);
   }
-  th,
-  td {
-    padding: 3px var(--s-3);
-    text-align: left;
-    border-top: 1px solid var(--border);
+  .g.lit {
+    border-color: var(--tool-accent);
   }
-  th {
-    width: 32%;
-    font-weight: var(--fw-regular);
-    color: var(--syn-key);
-    white-space: nowrap;
+  .gname {
+    font-size: var(--fs-xs);
+    color: var(--tool-accent);
   }
-  td code {
+  .g code {
     color: var(--fg-0);
     overflow-wrap: anywhere;
-  }
-  tr.lit {
-    background: var(--warn-soft);
   }
   .none {
     color: var(--fg-2);

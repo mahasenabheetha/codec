@@ -53,9 +53,9 @@
     height: var(--control-h);
     padding: 0 var(--s-2);
     color: var(--fg-2);
-    background: var(--bg-0);
+    background: var(--bg-1);
     border: 1px solid var(--border-strong);
-    border-radius: var(--r-sm);
+    border-radius: var(--r-md);
   }
   .zone:focus-within {
     border-color: var(--tool-accent, var(--accent));

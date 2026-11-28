@@ -1,15 +1,21 @@
 <script lang="ts">
   import { untrack } from 'svelte'
+  import Check from '@lucide/svelte/icons/check'
   import Copy from '@lucide/svelte/icons/copy'
+  import Search from '@lucide/svelte/icons/search'
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert'
   import Waypoints from '@lucide/svelte/icons/waypoints'
+  import X from '@lucide/svelte/icons/x'
   import Badge from '../../lib/components/Badge.svelte'
   import Button from '../../lib/components/Button.svelte'
+  import Card from '../../lib/components/Card.svelte'
   import EmptyState from '../../lib/components/EmptyState.svelte'
   import IconButton from '../../lib/components/IconButton.svelte'
   import SegmentedControl from '../../lib/components/SegmentedControl.svelte'
+  import Tile from '../../lib/components/Tile.svelte'
   import { cidrContains, cidrDetails, cidrSplit, groupDigits, overlaps, type Listed, type Overlap, type Range, type Subnets } from '../../lib/api/net'
   import { handoff } from '../../lib/stores/handoff.svelte'
-  import type { ToolDef } from '../../lib/tools'
+  import { hueVar, type Hue, type ToolDef } from '../../lib/tools'
   import { copyText } from '../../lib/utils/clipboard'
   import ErrorBanner from '../shared/ErrorBanner.svelte'
   import LineInput from '../shared/LineInput.svelte'
@@ -18,7 +24,7 @@
   import ToolTabs from '../shared/ToolTabs.svelte'
   import { Job, TextJob } from '../shared/job.svelte'
   import { toolCommands, toolShortcuts, toolStatus } from '../shared/tool.svelte'
-  import Rows from '../shared/ValueRows.svelte'
+  import BitGrid from './BitGrid.svelte'
 
   let { tool, active }: { tool: ToolDef; active: boolean } = $props()
 
@@ -69,19 +75,23 @@
   const rows = $derived(
     range
       ? [
-          { label: 'Range', value: range.cidr },
-          { label: 'Address given', value: range.host },
-          { label: 'Network', value: range.network },
-          { label: 'Broadcast', value: range.broadcast },
-          { label: 'First host', value: range.first },
-          { label: 'Last host', value: range.last },
-          { label: 'Netmask', value: range.mask },
-          { label: 'Wildcard', value: range.wildcard },
-          { label: 'Addresses', value: groupDigits(range.addresses), copy: range.addresses },
-          { label: 'Usable hosts', value: groupDigits(range.hosts), copy: range.hosts },
+          { label: 'Range', value: range.cidr, hue: 'cyan' as Hue },
+          { label: 'Network', value: range.network, hue: 'teal' as Hue },
+          { label: 'Broadcast', value: range.broadcast, hue: 'peach' as Hue },
+          { label: 'First host', value: range.first, hue: 'lime' as Hue },
+          { label: 'Last host', value: range.last, hue: 'lime' as Hue },
+          { label: 'Netmask', value: range.mask, hue: 'indigo' as Hue },
+          { label: 'Wildcard', value: range.wildcard, hue: 'violet' as Hue },
+          { label: 'Addresses', value: groupDigits(range.addresses), copy: range.addresses, hue: 'orchid' as Hue },
+          { label: 'Usable hosts', value: groupDigits(range.hosts), copy: range.hosts, hue: 'pink' as Hue },
         ]
       : [],
   )
+  const facts = $derived(rows.filter((r): r is typeof r & { value: string } => !!r.value))
+  // The usual splits: one, two, four and eight bits down.
+  const splitChoices = $derived(range ? [1, 2, 4, 8].map((d) => range.prefix + d).filter((p) => p <= maxBits) : [])
+  const subnetHues: Hue[] = ['teal', 'cyan', 'indigo', 'violet']
+  const copyAll = () => copyText(facts.map((f) => `${f.label}: ${f.copy ?? f.value}`).join('\n'), 'Range')
 
   // A list: which ranges overlap which.
   let listText = $state('')
@@ -158,9 +168,11 @@
 <ToolLayout {tool}>
   {#snippet controls()}
     <ToolTabs {tool} />
-    <span class="divider" aria-hidden="true"></span>
+  {/snippet}
+  {#snippet actions()}
     <SegmentedControl
       label="CIDR mode"
+      soft
       bind:value={mode}
       options={[
         { value: 'range', label: 'Range', title: 'One range in detail, split into subnets' },
@@ -171,50 +183,97 @@
   {#snippet body()}
     {#if mode === 'range'}
       <LineInput bind:value={job.input} bind:field label="CIDR range" invalid={!!job.error} onclear={clear} placeholder="10.0.0.0/16, 2001:db8::/48, 10.0.0.0 255.255.0.0 or one address">
-        <p class="hint">IPv4 or IPv6, as address/length, an address and netmask, or one address. An address inside a range (10.0.0.5/24) shows the range it belongs to.</p>
+        {#snippet actions()}
+          {#if range}<Badge tone="ok" icon={Check}>IPv{range.version}</Badge>{/if}
+          <Button size="sm" icon={Copy} tone="copy" disabled={!range} onclick={copyAll}>Copy all</Button>
+        {/snippet}
+        {#if !range}<p class="hint">IPv4 or IPv6, as address/length, an address and netmask, or one address. An address inside a range (10.0.0.5/24) shows the range it belongs to.</p>{/if}
       </LineInput>
       {#if job.error}
         <ErrorBanner error={job.error} />
       {/if}
       {#if range}
-        <Pane title="Range" grow={false}>
+        <div class="facts">
+          {#each facts as f (f.label)}
+            <div class="fact hued" style:--tool={hueVar(f.hue)}>
+              <span class="cap">{f.label}</span>
+              <span class="fv"><code>{f.value}</code><IconButton icon={Copy} tone="copy" size="sm" label="Copy {f.label}" onclick={() => copyText(f.copy ?? f.value, f.label)} /></span>
+            </div>
+          {/each}
+        </div>
+
+        <Pane title="The {maxBits} bits" grow={false}>
           {#snippet meta()}
             <Badge tone={kindTone(range.kind)}>{range.kind}</Badge>
-            <Badge>IPv{range.version}</Badge>
+            {#if range.host}<span class="meta">of the network; {range.host} was given</span>{/if}
           {/snippet}
-          <Rows {rows} />
+          {#snippet actions()}
+            <span class="legend">
+              <span class="k hued" style:--tool={hueVar('teal')}><span class="sw"></span>network · {range.prefix}</span>
+              <span class="k hued" style:--tool={hueVar('peach')}><span class="sw"></span>host · {maxBits - range.prefix}</span>
+            </span>
+          {/snippet}
+          <BitGrid address={range.network} version={range.version} prefix={range.prefix} />
         </Pane>
+
         <div class="pair">
           <Pane title="Subnets" grow={false}>
             {#snippet meta()}
               {#if split.result}<span class="meta">{groupDigits(split.result.count)} × /{splitTo}, {groupDigits(split.result.each.hosts)} hosts each</span>{/if}
             {/snippet}
             {#snippet actions()}
+              {#if splitChoices.length}
+                <span class="lbl">Prefix</span>
+                <SegmentedControl label="Subnet prefix length" soft bind:value={() => String(splitTo), (v) => (splitTo = Number(v))} options={splitChoices.map((p) => ({ value: String(p), label: '/' + p }))} />
+              {/if}
+              <input class="num" type="number" min={range.prefix} max={maxBits} bind:value={splitTo} aria-label="Subnet prefix length" title="Any prefix length" />
               <IconButton icon={Copy} tone="copy" label="Copy the subnets" size="sm" disabled={!split.result} onclick={() => split.result && copyText(split.result.subnets.join('\n'), 'Subnets')} />
             {/snippet}
-            <div class="split">
-              <label>
-                Split into /
-                <input class="num" type="number" min={range.prefix} max={maxBits} bind:value={splitTo} aria-label="Subnet prefix length" />
-              </label>
-              {#if split.error}<ErrorBanner error={split.error} />{/if}
-              {#if split.result}
-                <ol class="subnets">
-                  {#each split.result.subnets as s (s)}<li><code>{s}</code></li>{/each}
-                </ol>
-                {#if split.result.truncated}<p class="hint">The first {split.result.subnets.length} of {groupDigits(split.result.count)}.</p>{/if}
-              {/if}
-            </div>
+            {#if split.error}<ErrorBanner error={split.error} />{/if}
+            {#if split.result}
+              {@const subs = split.result.subnets}
+              <div class="strip-wrap">
+                <div class="strip" aria-hidden="true">
+                  {#each subs.slice(0, 64) as s, i (s)}<span class="hued" style:--tool={hueVar(subnetHues[i % subnetHues.length])}></span>{/each}
+                </div>
+                <div class="ends"><code>{range.network}</code><code>{range.broadcast ?? range.last}</code></div>
+              </div>
+              <div class="scroll">
+              <table class="subnets">
+                <thead><tr><th>Subnet</th><th class="n">Hosts</th><th><span class="sr">Copy</span></th></tr></thead>
+                <tbody>
+                  {#each subs as s, i (s)}
+                    <tr>
+                      <td><span class="sub hued" style:--tool={hueVar(subnetHues[i % subnetHues.length])}><span class="sw"></span><code>{s}</code></span></td>
+                      <td class="n"><code>{groupDigits(split.result.each.hosts)}</code></td>
+                      <td class="n"><IconButton icon={Copy} tone="copy" size="sm" label="Copy {s}" onclick={() => copyText(s, 'Subnet')} /></td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+              </div>
+              {#if split.result.truncated}<p class="hint pad">The first {subs.length} of {groupDigits(split.result.count)}.</p>{/if}
+            {/if}
           </Pane>
           <Pane title="Is an address inside?" grow={false}>
-            <div class="split">
-              <input class="text" bind:value={address} placeholder="e.g. {range.first}" aria-label="Address to check" spellcheck="false" autocomplete="off" />
+            <div class="check">
+              <span class="box">
+                <Search size={14} aria-hidden="true" />
+                <input bind:value={address} placeholder="e.g. {range.first}" aria-label="Address to check" spellcheck="false" autocomplete="off" />
+              </span>
               {#if check.error}
                 <ErrorBanner error={check.error} />
               {:else if check.result}
-                <p class="answer" class:yes={check.result.contains}>
-                  {address.trim()} is {check.result.contains ? '' : 'not '}in {range.cidr}
-                </p>
+                {@const yes = check.result.contains}
+                <Card hue status={yes ? 'ok' : 'err'}>
+                  <div class="said">
+                    <Tile icon={yes ? Check : X} solid status={yes ? 'ok' : 'err'} />
+                    <div class="who">
+                      <span class="strong">{yes ? 'Inside' : 'Outside'} {range.cidr}</span>
+                      <code class="meta">{address.trim()}</code>
+                    </div>
+                  </div>
+                </Card>
               {/if}
             </div>
           </Pane>
@@ -244,6 +303,7 @@
               {@const notes = clashes.get(i)}
               <li class:bad={!!r.error} class:clash={!!notes}>
                 <span class="no">{i + 1}</span>
+                <Tile icon={r.error ? X : notes ? TriangleAlert : Check} size="sm" status={r.error ? 'err' : notes ? 'warn' : 'ok'} />
                 <span class="what"><code>{r.cidr ?? r.input}</code>{#if r.note}<span class="name">{r.note}</span>{/if}</span>
                 {#if r.error}
                   <span class="note err">{r.error}</span>
@@ -268,53 +328,214 @@
 </ToolLayout>
 
 <style>
-  .divider {
-    width: 1px;
-    height: 20px;
-    background: var(--border);
-  }
   .hint,
   .meta {
     font-size: var(--fs-sm);
     color: var(--fg-2);
   }
-  .pair {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-    gap: var(--s-3);
-    align-items: start;
+  .hint.pad {
+    padding: 0 var(--s-4) var(--s-3);
   }
-  .split {
-    display: flex;
-    flex-direction: column;
-    gap: var(--s-2);
-    padding: var(--s-3);
+  .cap {
+    font-size: var(--fs-xs);
+    font-weight: var(--fw-semibold);
+    color: var(--fg-2);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
   }
-  label {
-    display: flex;
-    align-items: center;
-    gap: var(--s-1);
+  .lbl {
     font-size: var(--fs-sm);
     color: var(--fg-1);
   }
-  .num,
-  .text,
-  textarea {
-    font-family: var(--font-mono);
+  /* The range's numbers as cards, each with a line in its own colour. */
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: var(--s-3);
+  }
+  .fact {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-1);
+    padding: var(--s-3) var(--s-3) var(--s-2) var(--s-4);
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--tool-accent);
+    border-radius: var(--r-lg);
+    min-width: 0;
+  }
+  .fv {
+    display: flex;
+    align-items: center;
+    gap: var(--s-1);
+    min-width: 0;
+  }
+  .fv code {
+    flex: 0 1 auto;
+    min-width: 0;
     font-size: var(--fs-md);
+    font-weight: var(--fw-semibold);
+    color: var(--fg-0);
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+  .legend {
+    display: inline-flex;
+    gap: var(--s-3);
+  }
+  .k {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-1);
+    font-size: var(--fs-xs);
+    color: var(--fg-1);
+  }
+  .sw {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    background: var(--tool-accent);
+  }
+  .pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr);
+    gap: var(--s-3);
+    align-items: start;
+  }
+  @media (max-width: 900px) {
+    .pair {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .strip-wrap {
+    padding: var(--s-3) var(--s-4) var(--s-1);
+  }
+  .strip {
+    display: flex;
+    gap: 2px;
+    height: 12px;
+    border-radius: var(--r-full);
+    overflow: hidden;
+  }
+  .strip span {
+    flex: 1;
+    background: var(--tool-accent);
+  }
+  .ends {
+    display: flex;
+    justify-content: space-between;
+    margin-top: var(--s-1);
+    font-size: var(--fs-xs);
+    color: var(--fg-2);
+  }
+  .scroll {
+    max-height: 320px;
+    overflow: auto;
+  }
+  .subnets {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--fs-sm);
+  }
+  .subnets th {
+    padding: var(--s-2) var(--s-4);
+    text-align: left;
+    font-size: var(--fs-xs);
+    font-weight: var(--fw-semibold);
+    color: var(--fg-2);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    border-bottom: 1px solid var(--border);
+  }
+  .subnets td {
+    padding: var(--s-1) var(--s-4);
+    border-bottom: 1px solid var(--border);
+  }
+  .subnets tr:last-child td {
+    border-bottom: none;
+  }
+  .subnets .n {
+    text-align: right;
+  }
+  .sub {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-2);
+  }
+  .subnets code {
+    color: var(--fg-0);
+    user-select: all;
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .num {
+    width: 64px;
+    height: var(--control-h-sm);
+    padding: 0 var(--s-2);
+    font-family: var(--font-mono);
+    font-size: var(--fs-sm);
     color: var(--fg-0);
     background: var(--bg-0);
     border: 1px solid var(--border-strong);
-    border-radius: var(--r-sm);
+    border-radius: var(--r-md);
   }
-  .num {
-    width: 72px;
+  .num:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  .check {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+    padding: var(--s-4);
+  }
+  .box {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
     height: var(--control-h);
     padding: 0 var(--s-2);
+    color: var(--fg-2);
+    background: var(--bg-0);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-md);
   }
-  .text {
-    height: var(--control-h);
-    padding: 0 var(--s-2);
+  .box:focus-within {
+    border-color: var(--accent);
+  }
+  .box input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    font-family: var(--font-mono);
+    font-size: var(--fs-md);
+    color: var(--fg-0);
+    background: none;
+    border: none;
+  }
+  .box input:focus {
+    outline: none;
+  }
+  .said {
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+  }
+  .who {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .strong {
+    font-weight: var(--fw-semibold);
+    color: var(--fg-0);
   }
   textarea {
     display: block;
@@ -322,33 +543,17 @@
     margin: var(--s-3);
     padding: var(--s-2);
     resize: vertical;
+    font-family: var(--font-mono);
+    font-size: var(--fs-md);
     line-height: var(--lh-code);
+    color: var(--fg-0);
+    background: var(--bg-0);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-md);
   }
-  .num:focus,
-  .text:focus,
   textarea:focus {
     outline: none;
     border-color: var(--accent);
-  }
-  .subnets {
-    max-height: 260px;
-    overflow: auto;
-    margin: 0;
-    padding: 0 0 0 3.2em;
-    font-size: var(--fs-md);
-    color: var(--fg-2);
-  }
-  .subnets code {
-    color: var(--fg-0);
-    user-select: all;
-  }
-  .answer {
-    margin: 0;
-    font-size: var(--fs-md);
-    color: var(--warn);
-  }
-  .answer.yes {
-    color: var(--ok);
   }
   .list {
     margin: 0;
@@ -357,14 +562,17 @@
   }
   .list li {
     display: grid;
-    grid-template-columns: 2.5em minmax(160px, auto) 1fr;
-    align-items: baseline;
+    grid-template-columns: 2em auto minmax(160px, auto) 1fr;
+    align-items: center;
     gap: var(--s-3);
-    padding: var(--s-1) 0;
+    padding: var(--s-2) var(--s-1);
     border-bottom: 1px solid var(--border);
   }
   .list li:last-child {
     border-bottom: none;
+  }
+  .list li.clash {
+    background: var(--warn-soft);
   }
   .no {
     font-size: var(--fs-sm);

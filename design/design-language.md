@@ -337,6 +337,21 @@ change to this file and `tokens.css` together.
   a stripe on what was found. Quote: targets as chips, the layers
   drawn inside out as boxes in colours of their own. Test data: a
   stripe per column in the colours CSV & TSV gives them.
+- **Tools, utilities** (3.12.0). A part of a value keeps one hue
+  wherever it shows: a format string's year, month, day, weekday,
+  hour, minute, second and zone (`formatParts`, the same in every
+  language, with a key); a cron field; a regex group, in the text, the
+  legend and the result cards; a command part's kind. Time: Timestamp
+  on a month calendar and the kept zones around the world; Zones as a
+  card each; Cron with the week it fires in, one cell an hour. Hash: a
+  row per algorithm in its hue, the digest's fingerprint as cells
+  (`InputPane` `footer` holds the options under the input). Password:
+  digits and symbols in hues, strength as a ten-step gauge. Network:
+  the address as bits, network in teal and host in peach (`BitGrid`,
+  shared by CIDR and IP); CIDR's facts as cards with a top line in
+  their hue, subnets as a strip. QR: error correction as four buttons,
+  the code on the tool's wash. Colour: the swatch large, the ratio
+  large over its checks, the nearest shade outlined, harmony as chips.
 - **A view that is drawn again and fails** keeps what it showed and
   says so (`ErrorNote` at the top of its side panel, with Try again);
   a first load that fails is an `EmptyState` with Try again.

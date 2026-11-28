@@ -25,9 +25,11 @@
     editor?: CodeView
     /** What the input was read as (Valid JSON), before its size. */
     badges?: Snippet
+    /** Under the editor: options that act on the input (a key, a value to compare). */
+    footer?: Snippet
   }
 
-  let { session, placeholder, language = 'text', onpaste, onclear, editor = $bindable(), badges }: Props = $props()
+  let { session, placeholder, language = 'text', onpaste, onclear, editor = $bindable(), badges, footer }: Props = $props()
 
   const shown = $derived<Language>(language === 'auto' ? displayLanguage(session.input) : language)
 
@@ -89,11 +91,20 @@
       <FindBar find={(q, d) => editor?.find(q, d) ?? { count: 0, index: 0 }} text={session.input} what="input" stay onclose={closeFind} />
     {/if}
     <CodeView bind:this={editor} bind:value={session.input} label="Input" language={shown} {placeholder} {onpaste} wrap />
+    {#if footer}<div class="footer">{@render footer()}</div>{/if}
   </Pane>
 </div>
 
 <style>
   .in {
     display: contents;
+  }
+  .footer {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+    padding: var(--s-3);
+    border-top: 1px solid var(--border);
   }
 </style>
