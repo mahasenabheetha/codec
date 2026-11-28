@@ -3,6 +3,11 @@
   import CircleCheck from '@lucide/svelte/icons/circle-check'
   import Copy from '@lucide/svelte/icons/copy'
   import GitCompare from '@lucide/svelte/icons/git-compare'
+  import Dices from '@lucide/svelte/icons/dices'
+  import Plus from '@lucide/svelte/icons/plus'
+  import Shapes from '@lucide/svelte/icons/shapes'
+  import X from '@lucide/svelte/icons/x'
+  import Badge from '../../lib/components/Badge.svelte'
   import Button from '../../lib/components/Button.svelte'
   import EmptyState from '../../lib/components/EmptyState.svelte'
   import IconButton from '../../lib/components/IconButton.svelte'
@@ -64,13 +69,14 @@
     <ToolTabs {tool} />
   {/snippet}
   {#snippet actions()}
-    <IconButton icon={ArrowLeftRight} tone="swap" label="Swap the sides" disabled={!doc.left.input && !doc.right.input} onclick={swap} />
+    <Button variant="ghost" icon={Dices} tone="run" onclick={sample}>Try a sample</Button>
+    <IconButton icon={ArrowLeftRight} tone="swap" label="Swap the sides" box disabled={!doc.left.input && !doc.right.input} onclick={swap} />
   {/snippet}
   {#snippet body()}
     <div class="frame">
       <div class="sides">
-        <DiffSide title="Old" bind:value={doc.left.input} bind:name={leftName} placeholder="Paste JSON, JSONC or JSON5, or drop a file" />
-        <DiffSide title="New" bind:value={doc.right.input} bind:name={rightName} placeholder="…and the document to compare it with" />
+        <DiffSide title="Old" side="old" bind:value={doc.left.input} bind:name={leftName} placeholder="Paste JSON, JSONC or JSON5, or drop a file" />
+        <DiffSide title="New" side="new" bind:value={doc.right.input} bind:name={rightName} placeholder="…and the document to compare it with" />
       </div>
       <section class="result" aria-label="Differences">
         {#if job.error}
@@ -79,10 +85,12 @@
           <p class="same"><CircleCheck size={16} /> No differences: the same data, whatever the key order and formatting.</p>
         {:else if job.result}
           <header>
-            <span class="add">{counts.added} added</span> · <span class="del">{counts.removed} removed</span> · <span class="chg">{counts.changed} changed</span>{#if counts.type}
-              · <span class="typ">{counts.type} type changed</span>{/if}
+            {#if counts.added}<Badge tone="ok" icon={Plus}>{counts.added} added</Badge>{/if}
+            {#if counts.removed}<Badge tone="err" icon={X}>{counts.removed} removed</Badge>{/if}
+            {#if counts.changed}<Badge tone="warn" icon={ArrowLeftRight}>{counts.changed} changed</Badge>{/if}
+            {#if counts.type}<Badge tone="warn" icon={Shapes}>{counts.type} type changed</Badge>{/if}
             <span class="grow"></span>
-            <Button size="sm" variant="ghost" icon={Copy} tone="copy" onclick={() => copyText(asText(), 'Differences')}>Copy</Button>
+            <IconButton icon={Copy} tone="copy" label="Copy the differences" size="sm" onclick={() => copyText(asText(), 'Differences')} />
           </header>
           <ul>
             {#each changes as c (c.path + c.kind)}
@@ -135,24 +143,14 @@
   header {
     display: flex;
     align-items: center;
-    gap: var(--s-1);
-    padding: var(--s-2) var(--s-3);
-    font-size: var(--fs-sm);
+    flex-wrap: wrap;
+    gap: var(--s-2);
+    min-height: 40px;
+    padding: var(--s-1) var(--s-2) var(--s-1) var(--s-3);
     border-bottom: 1px solid var(--border);
-    background: var(--bg-1);
   }
   .grow {
     flex: 1;
-  }
-  .add {
-    color: var(--ok);
-  }
-  .del {
-    color: var(--err);
-  }
-  .chg,
-  .typ {
-    color: var(--warn);
   }
   ul {
     flex: 1;

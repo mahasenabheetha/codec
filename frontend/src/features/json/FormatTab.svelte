@@ -3,6 +3,10 @@
   import CircleCheck from '@lucide/svelte/icons/circle-check'
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert'
   import Play from '@lucide/svelte/icons/play'
+  import Check from '@lucide/svelte/icons/check'
+  import CircleX from '@lucide/svelte/icons/circle-x'
+  import Dices from '@lucide/svelte/icons/dices'
+  import Tile from '../../lib/components/Tile.svelte'
   import type CodeView from '../../lib/components/CodeView.svelte'
   import Badge from '../../lib/components/Badge.svelte'
   import Button from '../../lib/components/Button.svelte'
@@ -99,12 +103,21 @@
     <Toggle label="Sort keys" bind:checked={prefs.sort} disabled={mode === 'validate'} />
   {/snippet}
   {#snippet actions()}
+    <Button variant="ghost" icon={Dices} tone="run" onclick={() => (jsonDoc.input = sampleDoc)}>Try a sample</Button>
     <Button variant="primary" icon={Play} tone="run" onclick={run} title={formatShortcut('Mod+Enter')}>
       {mode === 'validate' ? 'Validate' : mode === 'min' ? 'Minify' : 'Format'}
     </Button>
   {/snippet}
   {#snippet input()}
-    <InputPane session={jsonDoc} bind:editor onclear={clear} language="auto" placeholder="Paste JSON, JSONC or JSON5: comments, trailing commas and unquoted keys are read, errors point to the exact line and column" onpaste={run} />
+    <InputPane session={jsonDoc} bind:editor onclear={clear} language="auto" placeholder="Paste JSON, JSONC or JSON5: comments, trailing commas and unquoted keys are read, errors point to the exact line and column" onpaste={run}>
+      {#snippet badges()}
+        {#if job.error}<Badge tone="err" icon={CircleX}>{job.error.line ? `Not JSON · line ${job.error.line}` : 'Not JSON'}</Badge>
+        {:else if job.result}
+          {@const d = job.result.dialect}
+          <Badge tone={d === 'json' ? 'ok' : 'warn'} icon={d === 'json' ? Check : TriangleAlert}>Valid {dialectName[d]}</Badge>
+        {/if}
+      {/snippet}
+    </InputPane>
   {/snippet}
   {#snippet output()}
     {#if mode === 'validate'}
@@ -115,10 +128,10 @@
           {@const d = job.result.dialect}
           <div class="verdict">
             {#if d === 'json'}
-              <CircleCheck size={30} class="ok-icon" />
+              <Tile icon={CircleCheck} size="xl" status="ok" solid />
               <p class="headline">Valid JSON</p>
             {:else}
-              <TriangleAlert size={30} class="warn-icon" />
+              <Tile icon={TriangleAlert} size="xl" status="warn" solid />
               <p class="headline">Valid {dialectName[d]}, not strict JSON</p>
               <p class="sub">{d === 'jsonc' ? 'It has comments or trailing commas.' : 'It uses JSON5: unquoted keys, single quotes, hex numbers or the like.'} Pretty writes it as JSON.</p>
             {/if}
@@ -159,12 +172,6 @@
     gap: var(--s-2);
     padding: var(--s-6);
     text-align: center;
-  }
-  .verdict :global(.ok-icon) {
-    color: var(--ok);
-  }
-  .verdict :global(.warn-icon) {
-    color: var(--warn);
   }
   .headline {
     font-size: var(--fs-xl);

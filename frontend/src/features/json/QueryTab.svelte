@@ -1,7 +1,10 @@
 <script lang="ts">
   import TextSearch from '@lucide/svelte/icons/text-search'
   import type CodeView from '../../lib/components/CodeView.svelte'
+  import Dices from '@lucide/svelte/icons/dices'
   import Badge from '../../lib/components/Badge.svelte'
+  import Button from '../../lib/components/Button.svelte'
+  import Chip from '../../lib/components/Chip.svelte'
   import Toggle from '../../lib/components/Toggle.svelte'
   import { queryJSON } from '../../lib/api/json'
   import type { ToolDef } from '../../lib/tools'
@@ -40,6 +43,10 @@
   const copy = () => copyText(resultText ?? '')
   const clear = () => (jsonDoc.clear(), job.reset(), editor?.focus())
   const jump = (line: number, column: number) => editor?.selectPosition(line, column)
+  function sample() {
+    jsonDoc.input = sampleDoc
+    expr = '.spec.template.spec.containers[] | {name, image}'
+  }
 
   toolShortcuts(() => active, { run, copy, clear })
   toolStatus(() => active, () => {
@@ -55,12 +62,15 @@
     <ToolTabs {tool} />
     <Toggle label="One line each" bind:checked={compact} />
   {/snippet}
+  {#snippet actions()}
+    <Button variant="ghost" icon={Dices} tone="run" onclick={sample}>Try a sample</Button>
+  {/snippet}
   {#snippet input()}
     <div class="col">
       <LineInput bind:value={expr} label="jq filter" placeholder={'.items[] | select(.kind == "Deployment") | .metadata.name'}>
         <div class="examples">
           {#each examples as ex (ex)}
-            <button type="button" class="ex" onclick={() => (expr = ex)}>{ex}</button>
+            <Chip mono selected={expr === ex} onclick={() => (expr = ex)}>{ex}</Chip>
           {/each}
         </div>
       </LineInput>
@@ -76,7 +86,7 @@
       emptyIcon={TextSearch}
       emptyTitle="Results appear here"
       emptyDescription="jq filters, as in the jq tool: select, map, paths, keys, length… No environment, at most 1000 results, 5 seconds."
-      onsample={() => ((jsonDoc.input = sampleDoc), (expr = '.spec.template.spec.containers[] | {name, image}'))}
+      onsample={sample}
       onjump={jump}
     >
       {#snippet badges()}
@@ -98,18 +108,5 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--s-1);
-  }
-  .ex {
-    padding: 1px var(--s-2);
-    font-family: var(--font-mono);
-    font-size: var(--fs-xs);
-    color: var(--fg-1);
-    background: var(--bg-3);
-    border: 1px solid var(--border);
-    border-radius: var(--r-full);
-  }
-  .ex:hover {
-    color: var(--fg-0);
-    border-color: var(--border-strong);
   }
 </style>

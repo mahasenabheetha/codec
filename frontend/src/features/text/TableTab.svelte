@@ -17,7 +17,8 @@
   import { untrack } from 'svelte'
   import { handoff } from '../../lib/stores/handoff.svelte'
   import { convertTable, parseTable, tableFromJSON, type Delimiter, type HeaderMode, type TableColumn, type TableFormat, type TableInfo } from '../../lib/api/table'
-  import type { ToolDef } from '../../lib/tools'
+  import { hueVar, type Hue, type ToolDef } from '../../lib/tools'
+  import TableProfile from './TableProfile.svelte'
   import { copyText } from '../../lib/utils/clipboard'
   import TextOutput from '../shared/TextOutput.svelte'
   import { liveJob } from '../json/doc.svelte'
@@ -44,12 +45,15 @@
   let typed = $state(true)
   let jsonTo = $state<'csv' | 'tsv'>('csv')
   let filter = $state('')
-  let summary = $state(false)
+  let profile = $state(true)
   let shown = $state(0)
 
   const doc = new TextJob<never>()
   const json = new TextJob<never>()
   const parsed = new Job<TableInfo & { rows: string[][] }>()
+  // A colour per column, the same on its profile card and its header.
+  const columnHues: Hue[] = ['cyan', 'indigo', 'violet', 'peach', 'teal', 'lime', 'pink', 'orchid']
+  const hues = $derived((parsed.result?.columns ?? []).map((_, i) => hueVar(columnHues[i % columnHues.length])))
   const converted = new Job<TableInfo & { output: string }>()
   const fromJSON = new Job<{ output: string; columns: TableColumn[]; total: number }>()
   let editor = $state<CodeView>()
@@ -162,6 +166,7 @@
     <ToolTabs {tool} />
     <SegmentedControl
       label="View"
+      soft
       bind:value={view}
       options={[
         { value: 'table', label: 'Table' },
@@ -169,21 +174,31 @@
         { value: 'from-json', label: 'JSON → CSV' },
       ]}
     />
+  {/snippet}
+  {#snippet bar()}
+    {#if view === 'table' && parsed.result}
+      <div class="filter"><SearchInput bind:value={filter} placeholder="Filter rows…" label="Filter rows" /></div>
+      {#if filter.trim()}<Badge tone="accent">{shown.toLocaleString()} of {parsed.result.total.toLocaleString()}</Badge>{/if}
+    {/if}
     {#if view === 'from-json'}
-      <Select
+      <span class="lbl">Write as</span>
+      <SegmentedControl
+        soft
         label="Write as"
         bind:value={jsonTo}
-        items={[
+        options={[
           { value: 'csv', label: 'CSV' },
           { value: 'tsv', label: 'TSV' },
         ]}
       />
     {:else}
-      <Select
+      <span class="lbl">Delimiter</span>
+      <SegmentedControl
+        soft
         label="Delimiter"
         bind:value={delimiter}
-        items={[
-          { value: '', label: 'Delimiter: guess' },
+        options={[
+          { value: '', label: info && info.delimGuessed ? `guess · ${delimName[info.delimiter]}` : 'guess', title: 'Guessed from the first lines' },
           { value: ',', label: 'Comma' },
           { value: '\t', label: 'Tab' },
           { value: ';', label: 'Semicolon' },
@@ -201,10 +216,13 @@
       />
     {/if}
     {#if view === 'convert'}
-      <Select
-        label="Convert to"
+      <span class="spacer"></span>
+      <span class="lbl">Write as</span>
+      <SegmentedControl
+        soft
+        label="Write as"
         bind:value={to}
-        items={[
+        options={[
           { value: 'json', label: 'JSON' },
           { value: 'jsonl', label: 'JSON Lines' },
           { value: 'yaml', label: 'YAML' },
@@ -237,36 +255,21 @@
               ><Badge>{delimName[r.delimiter]} · {r.header ? 'header' : 'no header'}</Badge></span
             >
             {#if r.ragged}<Badge tone="warn" icon={TriangleAlert}>{r.ragged} uneven {r.ragged === 1 ? 'row' : 'rows'}</Badge>{/if}
-            <span>{filter.trim() ? `${shown.toLocaleString()} of ` : ''}{r.total.toLocaleString()} {r.total === 1 ? 'row' : 'rows'}{r.rows.length < r.total ? ` (first ${r.rows.length.toLocaleString()} shown)` : ''}</span>
+            <span>{r.total.toLocaleString()} {r.total === 1 ? 'row' : 'rows'} · {r.columns.length} {r.columns.length === 1 ? 'column' : 'columns'}{r.rows.length < r.total ? ` (first ${r.rows.length.toLocaleString()} shown)` : ''}</span>
           {/if}
           {#if parsed.busy}<Working />{/if}
         {/snippet}
         {#snippet actions()}
           {#if r}
-            <SearchInput bind:value={filter} placeholder="Filter rows…" label="Filter rows" />
-            <IconButton icon={Columns3} label="Column summary" size="sm" active={summary} onclick={() => (summary = !summary)} />
+            <IconButton icon={Columns3} label={profile ? 'Hide the column profiles' : 'Show the column profiles'} size="sm" active={profile} aria-pressed={profile} onclick={() => (profile = !profile)} />
           {/if}
-          <Button icon={Copy} tone="copy" variant="ghost" size="sm" title="Copy the rows shown as TSV (Alt+C)" disabled={!r?.rows.length} onclick={copy}>Copy</Button>
+          <IconButton icon={Copy} tone="copy" label="Copy the rows shown as TSV" shortcut="Alt+C" size="sm" disabled={!r?.rows.length} onclick={copy} />
         {/snippet}
         {#if parsed.error}
           <ErrorBanner error={parsed.error} onjump={jump} />
-        {:else if r && summary}
-          <div class="summary" role="table" aria-label="Columns">
-            <div class="srow shead" role="row">
-              <span role="columnheader">Column</span><span role="columnheader">Type</span><span role="columnheader">Filled</span><span role="columnheader">Empty</span><span role="columnheader">Distinct</span>
-            </div>
-            {#each r.columns as c, i (i)}
-              <div class="srow" role="row">
-                <span class="cname" role="cell">{c.name}</span>
-                <span class="ctype {c.type}" role="cell">{c.type === 'empty' ? 'no values' : c.type}</span>
-                <span role="cell">{c.filled.toLocaleString()}</span>
-                <span role="cell" class:dim={!c.empty}>{c.empty.toLocaleString()}</span>
-                <span role="cell">{c.distinct.toLocaleString()}{c.distinctMore ? '+' : ''}</span>
-              </div>
-            {/each}
-          </div>
         {:else if r && r.columns.length}
-          <TableView columns={r.columns} rows={r.rows} {filter} bind:shown />
+          {#if profile}<TableProfile columns={r.columns} rows={r.rows} {hues} />{/if}
+          <TableView columns={r.columns} rows={r.rows} {filter} {hues} bind:shown />
         {:else if r}
           <EmptyState icon={Sheet} title="No rows" description="The input holds no fields." />
         {:else}
@@ -309,51 +312,21 @@
 </ToolLayout>
 
 <style>
-  .summary {
+  .filter {
+    width: 240px;
+    display: flex;
+  }
+  .filter > :global(*) {
     flex: 1;
-    min-height: 0;
-    overflow: auto;
-    padding: var(--s-2);
+    min-width: 0;
+  }
+  .lbl {
+    margin-left: var(--s-2);
     font-size: var(--fs-sm);
+    font-weight: var(--fw-medium);
+    color: var(--fg-1);
   }
-  .srow {
-    display: grid;
-    grid-template-columns: minmax(120px, 2fr) 1fr 1fr 1fr 1fr;
-    gap: var(--s-2);
-    padding: 4px var(--s-2);
-    border-radius: var(--r-sm);
-  }
-  .srow:not(.shead):hover {
-    background: var(--bg-3);
-  }
-  .srow span:nth-child(n + 3) {
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-  }
-  .shead {
-    color: var(--fg-2);
-    font-weight: var(--fw-semibold);
-    border-bottom: 1px solid var(--border);
-    border-radius: 0;
-  }
-  .cname {
-    font-family: var(--font-mono);
-    overflow-wrap: anywhere;
-  }
-  .ctype {
-    color: var(--fg-2);
-  }
-  .ctype.integer,
-  .ctype.number {
-    color: var(--syn-number);
-  }
-  .ctype.boolean {
-    color: var(--syn-bool);
-  }
-  .ctype.date {
-    color: var(--syn-string);
-  }
-  .dim {
-    color: var(--fg-2);
+  .spacer {
+    flex: 1;
   }
 </style>

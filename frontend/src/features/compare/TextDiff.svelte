@@ -4,6 +4,10 @@
   import ArrowUp from '@lucide/svelte/icons/arrow-up'
   import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down'
   import Copy from '@lucide/svelte/icons/copy'
+  import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right'
+  import Plus from '@lucide/svelte/icons/plus'
+  import X from '@lucide/svelte/icons/x'
+  import Badge from '../../lib/components/Badge.svelte'
   import CodeView from '../../lib/components/CodeView.svelte'
   import IconButton from '../../lib/components/IconButton.svelte'
   import SegmentedControl from '../../lib/components/SegmentedControl.svelte'
@@ -82,11 +86,12 @@
     const n = { change: 0, delete: 0, insert: 0 }
     for (const r of rows) if (r.kind !== 'equal' && r.kind !== 'gap') n[r.kind]++
     return [
-      { n: n.change, what: 'changed', cls: 'chg' },
-      { n: n.delete, what: 'removed', cls: 'del' },
-      { n: n.insert, what: 'added', cls: 'add' },
+      { n: n.insert, what: 'added', tone: 'ok' as const, icon: Plus },
+      { n: n.delete, what: 'removed', tone: 'err' as const, icon: X },
+      { n: n.change, what: 'changed', tone: 'warn' as const, icon: ArrowLeftRight },
     ].filter((p) => p.n > 0)
   })
+  const same = $derived(rows.reduce((n, r) => n + (r.kind === 'equal' ? 1 : r.kind === 'gap' ? (r.count ?? 0) : 0), 0))
   // Where the first difference starts, for near-identical strings.
   const multiline = $derived([result.left.text, result.right.text].some((t) => /\n./.test(t)))
   const first = $derived.by(() => {
@@ -151,10 +156,10 @@
     {#if rows.length === 0}
       <span class="muted">{result.diff ? 'Only line endings differ.' : opts.ignoreSpace || opts.ignoreCase ? 'No differences, apart from what is ignored.' : 'The texts are identical.'}</span>
     {:else}
-      {#each parts as p, i (p.what)}
-        {#if i}<span class="muted">·</span>{/if}
-        <span class={p.cls}>{p.n.toLocaleString()} {p.n === 1 ? 'line' : 'lines'} {p.what}</span>
+      {#each parts as p (p.what)}
+        <Badge tone={p.tone} icon={p.icon}>{p.n.toLocaleString()} {p.what}</Badge>
       {/each}
+      {#if same}<span class="muted">{same.toLocaleString()} {same === 1 ? 'line' : 'lines'} the same</span>{/if}
       {#if first}<span class="muted">· first difference at {first}</span>{/if}
     {/if}
     <div class="spacer"></div>
@@ -166,6 +171,7 @@
     {#if result.diff}
       <SegmentedControl
         label="Diff layout"
+        soft
         options={[
           { value: 'split', label: 'Side by side' },
           { value: 'unified', label: 'Unified' },
@@ -252,15 +258,6 @@
   }
   .muted {
     color: var(--fg-2);
-  }
-  .chg {
-    color: var(--warn);
-  }
-  .del {
-    color: var(--err);
-  }
-  .add {
-    color: var(--ok);
   }
   .unified {
     flex: 1;

@@ -1,6 +1,8 @@
 <script lang="ts">
   import ArrowRightLeft from '@lucide/svelte/icons/arrow-right-left'
   import type CodeView from '../../lib/components/CodeView.svelte'
+  import Dices from '@lucide/svelte/icons/dices'
+  import Button from '../../lib/components/Button.svelte'
   import SegmentedControl from '../../lib/components/SegmentedControl.svelte'
   import { fromYAML, toYAML } from '../../lib/api/json'
   import type { ToolDef } from '../../lib/tools'
@@ -54,6 +56,10 @@
     editor?.focus()
   }
   const jump = (line: number, column: number) => editor?.selectPosition(line, column)
+  function sample() {
+    if (dir === 'to-yaml') jsonDoc.input = sampleDoc
+    else yamlDoc.input = 'name: api\nreplicas: 3\nports:\n  - 80\n  - 443\n'
+  }
 
   toolShortcuts(() => active, { run, copy, clear, swap })
   toolCommands(() => active, () => [
@@ -79,6 +85,9 @@
       ]}
     />
   {/snippet}
+  {#snippet actions()}
+    <Button variant="ghost" icon={Dices} tone="run" onclick={sample}>Try a sample</Button>
+  {/snippet}
   {#snippet input()}
     <InputPane
       session={src}
@@ -97,7 +106,7 @@
       emptyIcon={ArrowRightLeft}
       emptyTitle={dir === 'to-yaml' ? 'YAML appears here' : 'JSON appears here'}
       emptyDescription="Key order is kept. Swap sends the result back the other way."
-      onsample={() => (dir === 'to-yaml' ? (jsonDoc.input = sampleDoc) : (yamlDoc.input = 'name: api\nreplicas: 3\nports:\n  - 80\n  - 443\n'))}
+      onsample={sample}
       onswap={swap}
       onjump={jump}
     />

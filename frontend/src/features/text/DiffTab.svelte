@@ -3,6 +3,7 @@
   import { untrack } from 'svelte'
   import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right'
   import Diff from '@lucide/svelte/icons/diff'
+  import Copy from '@lucide/svelte/icons/copy'
   import Button from '../../lib/components/Button.svelte'
   import EmptyState from '../../lib/components/EmptyState.svelte'
   import IconButton from '../../lib/components/IconButton.svelte'
@@ -82,18 +83,20 @@
 <ToolLayout {tool}>
   {#snippet controls()}
     <ToolTabs {tool} />
-    <span class="divider" aria-hidden="true"></span>
-    <Toggle label="Ignore whitespace" bind:checked={opts.ignoreSpace} title="Spaces and tabs inside a line don't count" />
-    <Toggle label="Ignore case" bind:checked={opts.ignoreCase} />
   {/snippet}
   {#snippet actions()}
-    <IconButton icon={ArrowLeftRight} tone="swap" label="Swap the sides" shortcut="Alt+S" disabled={!left && !right} onclick={swap} />
+    <Button icon={Copy} tone="copy" disabled={!result?.diff} onclick={() => result?.diff && copyText(result.diff, 'Patch')}>Copy diff</Button>
+    <IconButton icon={ArrowLeftRight} tone="swap" label="Swap the sides" shortcut="Alt+S" box disabled={!left && !right} onclick={swap} />
+  {/snippet}
+  {#snippet bar()}
+    <Toggle label="Ignore whitespace" bind:checked={opts.ignoreSpace} title="Spaces and tabs inside a line don't count" />
+    <Toggle label="Ignore case" bind:checked={opts.ignoreCase} />
   {/snippet}
   {#snippet body()}
     <div class="frame">
       <div class="sides">
-        <DiffSide title="Original" bind:value={left} bind:name={leftName} placeholder="Paste, type, or drop a file" />
-        <DiffSide title="Changed" bind:value={right} bind:name={rightName} placeholder="…and the text to compare it with" />
+        <DiffSide title="Original" side="old" bind:value={left} bind:name={leftName} placeholder="Paste, type, or drop a file" />
+        <DiffSide title="Changed" side="new" bind:value={right} bind:name={rightName} placeholder="…and the text to compare it with" />
       </div>
       <section class="result" aria-label="Differences">
         {#if job.error}
@@ -111,11 +114,6 @@
 </ToolLayout>
 
 <style>
-  .divider {
-    width: 1px;
-    height: 20px;
-    background: var(--border);
-  }
   .frame {
     flex: 1;
     min-height: 0;

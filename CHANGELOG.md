@@ -71,6 +71,29 @@ All notable changes to codec are documented here. The format follows
   changed, failed, skipped, rescued), its bar split by host; each task
   has a bar for how long it took; the selected task's pane is edged in
   its status's colour, with a card per host and a coloured recap.
+- **Smart paste, Base64 and JWT.** Smart paste shows what it detected
+  in that tool's colour, what it did, and a button to open it there;
+  a text with secrets gets a warning with **Sanitize a copy**. Base64
+  shows both sides by size and how much larger or smaller the result
+  is. JWT starts with a card for whether the token is valid, its
+  algorithm and a timeline from issued to expiry, then the claims with
+  what each one means, beside the header and the signature.
+- **JSON & YAML.** The input says whether it is valid as a badge. The
+  tree shows each value's type as a coloured badge, and a click picks
+  a node and shows its path above the tree, to copy. Diff counts what
+  was added, removed and changed.
+- **Text & data.** Text diff marks the old side red and the new side
+  green, and counts the changes as badges; Compare uses the same.
+  CSV & TSV shows a card per column with its type, its values as bars
+  and how full it is, in the column's colour. Sanitize puts its
+  choices on a strip, each kind in its own colour, and lists what it
+  found beside the text. Quote shows its targets as chips and the
+  layers as boxes inside one another. Case & names and Test data
+  follow the same look.
+- **Panes.** Paste, clear and copy are icon buttons, the size is a
+  badge, and **Send to** is a row of the first few tools under an
+  output, the rest in a menu. Options that do not fit a tool's header
+  sit on a strip under it.
 
 ## [3.11.0] - 2026-11-27
 

@@ -13,9 +13,11 @@
     filter: string
     /** The rows shown after filtering, for the caller's counts. */
     shown?: number
+    /** Each column's colour, as in its profile card. */
+    hues?: string[]
   }
 
-  let { columns, rows, filter, shown = $bindable(0) }: Props = $props()
+  let { columns, rows, filter, shown = $bindable(0), hues = [] }: Props = $props()
 
   const RH = 28 // px per row
   const OVERSCAN = 12
@@ -95,11 +97,14 @@
           type="button"
           class="th"
           class:sorted={sortBy === c}
+          class:hued={!!hues[c]}
           role="columnheader"
           aria-sort={sortBy !== c ? 'none' : desc ? 'descending' : 'ascending'}
           title="{about(col)} · click to sort"
           onclick={() => sortOn(c)}
+          style:--tool={hues[c]}
         >
+          {#if hues[c]}<span class="sw" aria-hidden="true"></span>{/if}
           <span class="name">{col.name}</span>
           <span class="type {col.type}">{col.type}</span>
           {#if sortBy === c}
@@ -202,6 +207,16 @@
   .th:hover,
   .th.sorted {
     background: var(--bg-3);
+  }
+  .th.hued :global(svg) {
+    color: var(--tool-accent);
+  }
+  .sw {
+    flex: none;
+    width: var(--s-2);
+    height: var(--s-2);
+    border-radius: 2px;
+    background: var(--tool-accent);
   }
   .name {
     overflow: hidden;

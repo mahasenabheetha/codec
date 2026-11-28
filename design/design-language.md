@@ -319,6 +319,24 @@ change to this file and `tokens.css` together.
   verdict and a card per outcome split by host, the tasks with a
   duration bar each, the selection in a pane edged in its status's
   colour with a card per host.
+- **Tools, decoding and text** (3.12.0). Options that don't fit the
+  header go on a strip edge to edge under it (`ToolLayout` `bar`), and
+  what the tool read, at a glance, on the tool's wash over the panes
+  (`band`). Smart paste: what it detected as a card in that tool's
+  colour, with Open in, and a warning row when it holds secrets.
+  Base64: both sides as rows of cells by size, and how much larger or
+  smaller as a card. JSON: the input's verdict as a badge; the tree
+  with a badge per type in its colour, the picked node's path as a
+  strip over it; the diff's counts as badges. JWT: a validity card
+  (verdict, algorithm, a timeline from issued through now to expiry),
+  then the claims with what each means, beside the header and the
+  signature, each in its part's colour. Text diff: the sides with a
+  red and a green tile, the counts as badges. CSV & TSV: a card per
+  column (type, values as bars, how full), its colour on its header
+  too. Sanitize: each kind in a colour, as a swatch on its switch and
+  a stripe on what was found. Quote: targets as chips, the layers
+  drawn inside out as boxes in colours of their own. Test data: a
+  stripe per column in the colours CSV & TSV gives them.
 - **A view that is drawn again and fails** keeps what it showed and
   says so (`ErrorNote` at the top of its side panel, with Try again);
   a first load that fails is an `EmptyState` with Try again.
@@ -354,7 +372,8 @@ Build once in `frontend/src/lib/components` and reuse:
 | `Kbd` | Key combos, as keycaps in the code font |
 | `Tile` | An icon on a rounded square in the tool's colour: soft or `solid`, `size` sm/md/lg/xl (20/28/40/56 at Comfortable, growing with the controls); `status` in place of the tool's colour. A soft tile turns grey with tool colours off |
 | `Card` | A framed block on the panel (a home card, a setting's group). `hue` gives the hue edge, a border in the tool's colour on a washed ground (the selected one, a callout), with `status` in that colour instead; `lift` for one that moves under the pointer |
-| `Pane` (features/shared) | A tool's titled panel: title, `meta`, `actions` over the body, with a 3 px line in the tool's colour along the top; `top={false}` for a pane beside the main ones |
+| `Pane` (features/shared) | A tool's titled panel: title, `meta`, `actions` over the body, with a 3 px line in the tool's colour along the top; `top={false}` for a pane beside the main ones; `lead` for a tile or icon before the title (a diff's side, red old and green new). Its actions are `IconButton`s with a tone (paste and open, clear, copy); its size is a `Badge` in `meta` |
+| `SendTo` (features/shared) | Under an output: **Send to** and the first tools that take text as chips, each with its icon in its tool's colour, the rest in a menu (`sendTargets` in `sendto.ts`) |
 | `EmptyState` | Nothing to show yet: a soft `Tile`, one sentence, the action that fills it |
 | `ErrorNote` | Something failed: icon, the reason, and `retry` (Try again) or other ways forward; `title` names what failed, the reason quieter under it; `inline` beside a field or a row. Never a bare red paragraph |
 | `ProblemItem` (features/lint) | One finding: severity icon, message, hint, line and column with the rule's code as a mono `Badge`; **Why?** and **Turn this rule off** as small buttons, the second shown on hover or focus. `inline` puts it on one line, for a long list (Problems) |
@@ -434,9 +453,9 @@ them when it changes, and rename the SVG if browser tabs keep the old one.
   and Home and the palette list each one by name. Requests go through
   `Job` / `TextJob` (newest answer wins, debounced while typing). One
   tool hands input to another with `handoff.send(tool, tab, input)`;
-  every output pane offers the tools that take text (**Send to**,
-  `features/shared/sendto.ts`): a tool that can take a text handed to
-  it calls `handoff.take` and is listed there.
+  every output pane offers the tools that take text (**Send to**, a
+  row of chips under it, `features/shared/sendto.ts`): a tool that can
+  take a text handed to it calls `handoff.take` and is listed there.
   One wording per action: **Try a sample**, **Clear** (the eraser),
   **Copy**. An option that is how a result is written (hex or base64,
   a diff's layout) is a display choice and is remembered; what was

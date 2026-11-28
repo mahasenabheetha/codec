@@ -32,11 +32,16 @@
     body?: Snippet
     /** Work tabs (decision 97): the strip, between the header and the panes. */
     tabs?: Snippet
+    /** A strip of options edge to edge under the tabs, when the header
+     *  has no room for them. */
+    bar?: Snippet
+    /** What the tool read, at a glance, on the tool's wash, over the panes. */
+    band?: Snippet
     /** The body edge to edge, for a tool that draws strips of its own. */
     flush?: boolean
   }
 
-  let { tool, meta, controls, actions: own_actions, input, output, body, tabs: own, flush = false }: Props = $props()
+  let { tool, meta, controls, actions: own_actions, input, output, body, tabs: own, bar, band, flush = false }: Props = $props()
   // A tool whose sub-tabs sit inside work tabs (JSON & YAML) gives the
   // strip through context, so every sub-tab's page shows it.
   const tabs = $derived(own ?? getContext<Snippet | undefined>(workTabsStripKey))
@@ -93,6 +98,8 @@
     </div>
   {/if}
   {#if tabs}<div class="tabs">{@render tabs()}</div>{/if}
+  {#if bar}<div class="bar">{@render bar()}</div>{/if}
+  {#if band}<div class="band">{@render band()}</div>{/if}
   {#if body}
     <div class="body single" class:flush>{@render body()}</div>
   {:else if input && output}
@@ -136,6 +143,25 @@
     padding: var(--s-1) var(--s-4) 0;
     background: var(--bg-1);
     box-shadow: inset 0 -1px 0 var(--border);
+  }
+  .bar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--s-2);
+    min-width: 0;
+    padding: var(--s-2) var(--s-4);
+    background: var(--bg-1);
+    border-bottom: 1px solid var(--border);
+  }
+  .band {
+    flex: none;
+    min-width: 0;
+    container-type: inline-size;
+    padding: var(--s-3) var(--s-4);
+    background: var(--tool-wash);
+    border-bottom: 1px solid var(--border);
   }
   .body {
     flex: 1;
