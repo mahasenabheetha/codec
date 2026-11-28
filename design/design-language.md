@@ -352,6 +352,16 @@ change to this file and `tokens.css` together.
   their hue, subnets as a strip. QR: error correction as four buttons,
   the code on the tool's wash. Colour: the swatch large, the ratio
   large over its checks, the nearest shade outlined, harmony as chips.
+- **Wellness** (3.12.0). Each kind of reminder keeps one hue (`kindHue`:
+  eye cyan, stretch peach, water teal, posture pink, your own indigo)
+  on its card's top line, its ring, its tile and its break on screen,
+  where `--rest` is set to it so the guides draw in it. A focus break
+  stays `--rest`. Focus: the dial (`FocusRing`) a thick track with a
+  round-ended arc and a soft disc of the phase's colour, the round as
+  pills, a preset as a card with a small dial of focus against break.
+  Today: a number's card carries how it grew through the day, drawn
+  from today's blocks only (nothing more is kept); a session cut short
+  is in `--warn`.
 - **A view that is drawn again and fails** keeps what it showed and
   says so (`ErrorNote` at the top of its side panel, with Try again);
   a first load that fails is an `EmptyState` with Try again.

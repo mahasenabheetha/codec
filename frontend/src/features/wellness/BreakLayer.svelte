@@ -1,12 +1,14 @@
 <script lang="ts">
   import AlarmClockOff from '@lucide/svelte/icons/alarm-clock-off'
+  import Badge from '../../lib/components/Badge.svelte'
+  import { hueVar } from '../../lib/tools'
   import SkipForward from '@lucide/svelte/icons/skip-forward'
   import X from '@lucide/svelte/icons/x'
   import Button from '../../lib/components/Button.svelte'
   import IconButton from '../../lib/components/IconButton.svelte'
   import Breathing from './Breathing.svelte'
   import { formatClock } from './clock.svelte'
-  import { kindIcon } from './kinds'
+  import { kindHue, kindIcon } from './kinds'
   import LookFar from './LookFar.svelte'
   import { guideOf, reminders } from './reminders.svelte'
   import StretchGuide from './StretchGuide.svelte'
@@ -24,6 +26,13 @@
   const t = $derived(c?.timer)
   const Icon = $derived(r ? kindIcon[r.kind] : null)
   const guide = $derived(r ? guideOf(r) : 'none')
+  // Spectrum (3.12.0): the break in its kind's colour, with a title for
+  // what to do.
+  const hue = $derived(r ? hueVar(kindHue[r.kind]) : undefined)
+  const titles = { breathe: 'Breathe slowly', look: 'Look far away', stretch: 'Stretch', water: 'Drink some water', posture: 'Sit up straight', none: '' }
+  // The stretches name each move themselves.
+  const title = $derived(r && guide !== 'stretch' ? titles[guide] || r.name : '')
+  const secs = (ms: number) => `${Math.ceil(ms / 1000)} s`
 
   // The last three seconds of a break on screen: its sound once a second
   // (a tick in the Studio pack; none in most).
@@ -88,8 +97,8 @@
 {#if c && r && t}
   {#if r.style === 'window'}
     <div class="backdrop" role="dialog" aria-modal="true" aria-label={r.name}>
-      <div class="panel" bind:this={panel}>
-        <div class="pill">{#if Icon}<Icon size={15} />{/if}{r.name}{#if c.test}<span class="test">· test</span>{/if}</div>
+      <div class="panel hued" style:--tool={hue} bind:this={panel}>
+        <Badge tone="accent" solid icon={Icon ?? undefined}>{r.name}{#if c.test}&nbsp;· test{/if}</Badge>
         <div class="guide">
           {#if guide === 'breathe'}
             <Breathing rhythm={reminders.prefs.rhythm} />
@@ -103,18 +112,27 @@
             <PostureGuide length={t.duration} left={t.left} />
           {/if}
         </div>
-        {#if guide !== 'stretch'}<p class="text">{r.text}</p>{/if}
-        <div class="progress" aria-hidden="true"><span style:width="{(1 - t.progress) * 100}%"></span></div>
-        <div class="time" role="timer">{formatClock(t.left)}</div>
+        <div class="words">
+          {#if title}<h2>{title}</h2>{/if}
+          {#if guide !== 'stretch'}<p class="text">{r.text}</p>{/if}
+        </div>
+        <div class="count" role="timer" aria-label="{secs(t.left)} left">
+          <div class="progress" aria-hidden="true"><span style:width="{t.progress * 100}%"></span></div>
+          <div class="marks" aria-hidden="true">
+            <span>{secs(t.duration - t.left)}</span>
+            <span class="left">{t.left >= 60_000 ? formatClock(t.left) : secs(t.left)} left</span>
+            <span>{t.duration >= 60_000 ? formatClock(t.duration) : secs(t.duration)}</span>
+          </div>
+        </div>
         <div class="actions">
-          <Button variant="ghost" icon={AlarmClockOff} onclick={() => reminders.snooze()}>Snooze 5 min</Button>
-          <Button variant="secondary" icon={SkipForward} onclick={() => reminders.finish(false)}>Skip</Button>
+          <Button icon={AlarmClockOff} onclick={() => reminders.snooze()}>Snooze 5 min</Button>
+          <Button variant="ghost" icon={SkipForward} onclick={() => reminders.finish(false)}>Skip</Button>
         </div>
         <span class="hint" aria-live="polite">{escAt ? 'Press Esc again to skip' : 'Esc twice skips'}</span>
       </div>
     </div>
   {:else}
-    <aside class="card" aria-label={r.name}>
+    <aside class="card hued" style:--tool={hue} aria-label={r.name}>
       <header>
         <span class="icon">{#if Icon}<Icon size={18} />{/if}</span>
         <strong role="status">{r.name}</strong>
@@ -160,18 +178,24 @@
       opacity: 0;
     }
   }
+  /* The guides draw in --rest: here it is the kind's colour. */
+  .panel,
+  .card {
+    --rest: var(--tool-accent);
+    --rest-soft: var(--tool-accent-soft);
+  }
   .panel {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: var(--s-4);
-    width: min(460px, 100%);
-    padding: var(--s-8) var(--s-6) var(--s-5);
-    background:
-      radial-gradient(ellipse at 50% 30%, color-mix(in oklab, var(--rest) 10%, transparent), transparent 65%),
-      var(--bg-1);
-    border: 1px solid color-mix(in oklab, var(--rest) 25%, var(--border));
-    border-radius: 18px;
+    width: min(560px, 100%);
+    padding: var(--s-6) var(--s-6) var(--s-4);
+    text-align: center;
+    background: var(--bg-1);
+    border: 1px solid var(--border);
+    border-top: 4px solid var(--tool-accent);
+    border-radius: var(--r-xl);
     box-shadow: var(--shadow-pop);
     animation: lift 450ms var(--ease);
   }
@@ -180,36 +204,42 @@
       transform: translateY(12px) scale(0.98);
     }
   }
-  .pill {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--s-2);
-    padding: 4px var(--s-3);
-    font-size: var(--fs-sm);
-    font-weight: var(--fw-semibold);
-    color: var(--rest);
-    background: var(--rest-soft);
-    border-radius: var(--r-full);
-  }
-  .test {
-    font-weight: var(--fw-medium);
-    color: var(--fg-2);
-  }
   .guide {
-    min-height: 200px;
     display: grid;
     place-items: center;
+    width: 100%;
+    min-height: 230px;
+    background: var(--tool-wash);
+    border-radius: var(--r-xl);
+    overflow: hidden;
+  }
+  .words {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--s-1);
+  }
+  h2 {
+    font-size: var(--fs-2xl);
+    font-weight: var(--fw-bold);
+    color: var(--fg-0);
   }
   .text {
-    max-width: 340px;
+    max-width: 440px;
     text-align: center;
     font-size: var(--fs-lg);
     line-height: 1.5;
-    color: var(--fg-0);
+    color: var(--fg-1);
+  }
+  .count {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-1);
+    width: 100%;
   }
   .progress {
     width: 100%;
-    height: 4px;
+    height: 8px;
     background: var(--bg-3);
     border-radius: var(--r-full);
     overflow: hidden;
@@ -217,16 +247,20 @@
   .progress span {
     display: block;
     height: 100%;
-    background: var(--rest);
+    background: var(--tool-accent);
     border-radius: inherit;
     transition: width 300ms linear;
   }
-  .time {
+  .marks {
+    display: flex;
+    justify-content: space-between;
+    font-size: var(--fs-xs);
+    color: var(--fg-2);
+  }
+  .marks .left {
     font-family: var(--font-mono);
-    font-size: var(--fs-2xl);
-    font-weight: 300;
-    font-variant-numeric: tabular-nums;
-    color: var(--fg-0);
+    font-weight: var(--fw-semibold);
+    color: var(--tool-ink);
   }
   .actions {
     display: flex;
@@ -248,7 +282,8 @@
     width: 320px;
     padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4);
     background: var(--bg-1);
-    border: 1px solid color-mix(in oklab, var(--rest) 35%, var(--border));
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--tool-accent);
     border-radius: var(--r-lg);
     box-shadow: var(--shadow-pop);
     animation: slide 350ms var(--ease);
@@ -280,7 +315,7 @@
   .small-time {
     font-family: var(--font-mono);
     font-size: var(--fs-md);
-    color: var(--rest);
+    color: var(--tool-ink);
   }
   .mini {
     display: grid;

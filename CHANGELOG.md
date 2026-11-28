@@ -117,6 +117,22 @@ All notable changes to codec are documented here. The format follows
   Colour shows a large swatch, the contrast ratio large with its checks,
   the step nearest the colour among its shades, **Copy as CSS** for the
   shades, and harmony colours (the complement, analogous and triad).
+- **Focus & breaks.** Focus puts the dial on a dotted pane with the
+  round as pills under it, the task in a field, and larger controls
+  (Pause with its Space key, + 5 minutes, Skip, Reset);
+  beside it the presets as cards, each a small dial of focus against
+  break, the lengths in their colours, and the focus sound with its
+  volume. Breaks opens with three cards (whether reminders run, with
+  Pause 30 min, 1 hour, Until tomorrow and Resume; when to remind; the
+  breathing rhythm drawn as one breath), then a card per reminder in
+  its own colour (eye cyan, stretch peach, water teal, posture pink),
+  the time to the next one on a ring and its settings laid out, with no
+  Settings to open. Today shows its three numbers as cards with how
+  each grew through the day, the day as a taller strip with a legend
+  and a marker for now (cut-short sessions in the warning colour), the
+  sessions in a pane of their own, and the breaks taken against the
+  breaks due. A break on screen takes its reminder's colour, with a
+  title for what to do and the seconds gone and left under its bar.
 
 ## [3.11.0] - 2026-11-27
 
