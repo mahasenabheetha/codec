@@ -238,8 +238,10 @@
                 {#each rows as r (r.label)}
                   <div class="row">
                     <dt>{r.label}</dt>
-                    <dd><code>{r.value}</code></dd>
-                    <IconButton icon={Copy} tone="copy" label="Copy {r.label}" size="sm" onclick={() => copyText(r.value, r.label)} />
+                    <dd>
+                      <code>{r.value}</code>
+                      <IconButton icon={Copy} tone="copy" label="Copy {r.label}" size="sm" onclick={() => copyText(r.value, r.label)} />
+                    </dd>
                   </div>
                 {/each}
               </dl>
@@ -389,7 +391,7 @@
   }
   .row {
     display: grid;
-    grid-template-columns: minmax(120px, 200px) minmax(0, 1fr) auto;
+    grid-template-columns: minmax(120px, 200px) minmax(0, 1fr);
     align-items: center;
     gap: var(--s-3);
     padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4);
@@ -403,7 +405,11 @@
     color: var(--fg-2);
     overflow-wrap: anywhere;
   }
+  /* The Copy button right after its value, not at the row's far end. */
   dd {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
     margin: 0;
     min-width: 0;
   }
