@@ -1,7 +1,9 @@
 <script lang="ts">
   import Route from '@lucide/svelte/icons/route'
   import type CodeView from '../../lib/components/CodeView.svelte'
+  import Dices from '@lucide/svelte/icons/dices'
   import Badge from '../../lib/components/Badge.svelte'
+  import Button from '../../lib/components/Button.svelte'
   import SegmentedControl from '../../lib/components/SegmentedControl.svelte'
   import { flattenJSON, unflattenJSON } from '../../lib/api/json'
   import type { ToolDef } from '../../lib/tools'
@@ -57,6 +59,10 @@
     }
   }
   const jump = (line: number, column: number) => editor?.selectPosition(line, column)
+  function sample() {
+    if (dir === 'flatten') jsonDoc.input = sampleDoc
+    else lines.input = '.name = "api"\n.ports[0] = 80\n.ports[1] = 443\n.labels["app.kubernetes.io/name"] = "api"'
+  }
 
   toolShortcuts(() => active, { run, copy, clear, swap })
   toolStatus(() => active, () => {
@@ -78,6 +84,9 @@
       ]}
     />
   {/snippet}
+  {#snippet actions()}
+    <Button variant="ghost" icon={Dices} tone="run" onclick={sample}>Try a sample</Button>
+  {/snippet}
   {#snippet input()}
     <InputPane
       session={src}
@@ -96,7 +105,7 @@
       emptyIcon={Route}
       emptyTitle={dir === 'flatten' ? 'Paths appear here' : 'JSON appears here'}
       emptyDescription="Each value with its jq-style path; empty objects and arrays are kept, so the way back loses nothing."
-      onsample={() => (dir === 'flatten' ? (jsonDoc.input = sampleDoc) : (lines.input = '.name = "api"\n.ports[0] = 80\n.ports[1] = 443\n.labels["app.kubernetes.io/name"] = "api"'))}
+      onsample={sample}
       onswap={swap}
       onjump={jump}
     >

@@ -263,13 +263,27 @@ change to this file and `tokens.css` together.
   and Compare puts its sides one under the other, the changes above
   the code and one side at a time (Right first). The rail stays as the
   user left it.
-- **Lens views** (Argo, Pipeline, Compose, Ansible) use `LensView`
-  (`PanelHeader`, what-if overrides, reload counter) and `LensGrid` or
-  `ThreePanes` (side · main · detail, one remembered size for all of
-  them). New lens views follow the same frame.
+- **Lens views** (Helm, Kustomize, Argo, Pipeline, Compose, Ansible)
+  use `LensView` (`PanelHeader`, what-if overrides, reload counter) or
+  a header of their own, and `ThreePanes`: framed panes on the view's
+  ground with a gap between them, the main and detail panes lined
+  along the top in the view's colour, the details in the colour of
+  what is selected (a job's group, a failed step's red). A pane's views
+  are a `soft` `SegmentedControl` with icons and counts in a strip at
+  its top; the details open with `DetailHead`. `LensGrid` adds the
+  shared parts of a side · main · detail lens (folding sections, value
+  rows edge to edge, tables, rows, tags, a code block). Helm's values
+  layers are rows washed in their values' colour; Kustomize lists its
+  layers in the order they apply (read from its kustomization files)
+  and its patches; both list documents with kind tiles and name the
+  one shown over the output. Resources' inventory: a ring of kinds
+  beside the images, requests as bars scaled to the largest, a pane
+  per table lined in its own hue. New lens views follow the same frame.
 - **A view's header** is `PanelHeader`: icon, name, what is known
-  under it (counts, a **What-if · N** badge with a reset beside it in
-  the lens views), actions on the right, the primary one last.
+  under it (counts, state), actions on the right, the primary one
+  last. A lens view's actions start with `WhatIf` (features/shared): a
+  solid **What-if · N** badge and Reset, while edits in open tabs feed
+  it.
 - **Workspace views** (3.11.0). The file view: breadcrumb, kind and
   state badges, and **Match N of M** with previous and next while a
   Search hit is open in it. Problems: three summary cards (by severity,
@@ -284,6 +298,70 @@ change to this file and `tokens.css` together.
   `SegmentedControl`. Markdown: headings in the text colour, colour in
   the grounds. Mermaid: a grid behind, zoom at the bottom right, Copy
   SVG and PNG (drawn in the page) in the file's header.
+- **Logs** (3.12.0). The Log viewer: a strip of the tab's files as
+  chips in hues of their own (the run's status teal), then on Entries
+  the log at a glance on the tool's wash (counts, level badges, jumps
+  to the first error, the top groups and silences; the chart beside
+  it), the search with its level and fold choices, and the views as a
+  solid `SegmentedControl` with counts. Entries are rows on a pane
+  with a mark for highlights and pins and a level badge; the entry
+  opens in a pane edged in its level's colour. Errors and Fields keep
+  the search (it filters them); the other views give its room to
+  their own parts, and the files strip says the log's size, span and
+  trouble in a line. Steps: the run's phase and how its steps went as
+  cards, then a timeline table with a bar per step in its phase's
+  colour and why a failed one failed under it. Fields: a table (type,
+  filled, distinct) beside the picked field's values. Pins: where they
+  sit on the run's volume, then a card per pin in a hue of its own.
+  Compare: the runs' numbers as paired bars (this run the tool's
+  colour, the other cyan, grey with tool colours off), the first
+  difference on each side, then the differences. The Ansible log: the
+  verdict and a card per outcome split by host, the tasks with a
+  duration bar each, the selection in a pane edged in its status's
+  colour with a card per host.
+- **Tools, decoding and text** (3.12.0). Options that don't fit the
+  header go on a strip edge to edge under it (`ToolLayout` `bar`), and
+  what the tool read, at a glance, on the tool's wash over the panes
+  (`band`). Smart paste: what it detected as a card in that tool's
+  colour, with Open in, and a warning row when it holds secrets.
+  Base64: both sides as rows of cells by size, and how much larger or
+  smaller as a card. JSON: the input's verdict as a badge; the tree
+  with a badge per type in its colour, the picked node's path as a
+  strip over it; the diff's counts as badges. JWT: a validity card
+  (verdict, algorithm, a timeline from issued through now to expiry),
+  then the claims with what each means, beside the header and the
+  signature, each in its part's colour. Text diff: the sides with a
+  red and a green tile, the counts as badges. CSV & TSV: a card per
+  column (type, values as bars, how full), its colour on its header
+  too. Sanitize: each kind in a colour, as a swatch on its switch and
+  a stripe on what was found. Quote: targets as chips, the layers
+  drawn inside out as boxes in colours of their own. Test data: a
+  stripe per column in the colours CSV & TSV gives them.
+- **Tools, utilities** (3.12.0). A part of a value keeps one hue
+  wherever it shows: a format string's year, month, day, weekday,
+  hour, minute, second and zone (`formatParts`, the same in every
+  language, with a key); a cron field; a regex group, in the text, the
+  legend and the result cards; a command part's kind. Time: Timestamp
+  on a month calendar and the kept zones around the world; Zones as a
+  card each; Cron with the week it fires in, one cell an hour. Hash: a
+  row per algorithm in its hue, the digest's fingerprint as cells
+  (`InputPane` `footer` holds the options under the input). Password:
+  digits and symbols in hues, strength as a ten-step gauge. Network:
+  the address as bits, network in teal and host in peach (`BitGrid`,
+  shared by CIDR and IP); CIDR's facts as cards with a top line in
+  their hue, subnets as a strip. QR: error correction as four buttons,
+  the code on the tool's wash. Colour: the swatch large, the ratio
+  large over its checks, the nearest shade outlined, harmony as chips.
+- **Wellness** (3.12.0). Each kind of reminder keeps one hue (`kindHue`:
+  eye cyan, stretch peach, water teal, posture pink, your own indigo)
+  on its card's top line, its ring, its tile and its break on screen,
+  where `--rest` is set to it so the guides draw in it. A focus break
+  stays `--rest`. Focus: the dial (`FocusRing`) a thick track with a
+  round-ended arc and a soft disc of the phase's colour, the round as
+  pills, a preset as a card with a small dial of focus against break.
+  Today: a number's card carries how it grew through the day, drawn
+  from today's blocks only (nothing more is kept); a session cut short
+  is in `--warn`.
 - **A view that is drawn again and fails** keeps what it showed and
   says so (`ErrorNote` at the top of its side panel, with Try again);
   a first load that fails is an `EmptyState` with Try again.
@@ -296,20 +374,22 @@ Build once in `frontend/src/lib/components` and reuse:
 |---|---|
 | `Button` | Actions with text (primary, secondary, ghost; `sm`). Primary is solid in the tool's colour, one per view |
 | `IconButton` | Icon-only actions; always a `label` (also its tooltip). `box` frames it, for a row of framed buttons; `active` is on (a soft fill in the tool's colour) |
-| `Tabs`, `SegmentedControl` | Switching views of the same thing; exclusive choices. The choice made is solid in the tool's colour; `soft` gives it a soft fill, for a setting (an interface size, local or UTC) rather than what the view shows. An option's `count` follows its label, `countTone` err or warn when it counts problems |
+| `Tabs`, `SegmentedControl` | Switching views of the same thing; exclusive choices. The choice made is solid in the tool's colour; `soft` gives it a soft fill, for a setting (an interface size, local or UTC) or the views of a pane in its header strip (a lens view's). An option's `count` follows its label, `countTone` err or warn when it counts problems |
 | `WorkTabStrip` + `WorkTabs` (features/shared) | Several of the same work open at once in one tool (pastes, comparisons, logs; decision 97): one store and strip, each tab's component kept mounted and hidden when not current. `fresh()` shows an empty one (the current tab if it is); `wantFreshTab(tool)` asks a tool for one once it is open, for the palette's Ctrl+Enter |
 | `Select`, `Toggle`, `SearchInput` | Form controls (Bits UI underneath). `SearchInput` `large` is the one search a page is built around (Home's): taller, bigger text, the icon in the accent; `end` puts something after the field, such as the shortcut that does more |
 | a plain `<input>`, `<textarea>`, `<select>`, checkbox | Text fields and native menus: global.css gives every one the same frame (`--control-h` high, on `--bg-1`), hover and focus (border colour plus `--focus-ring`), with no weight, so a view writes only what differs. A wrong value: `aria-invalid="true"` (the error colour and `--invalid-ring`) and an inline `ErrorNote` under the field saying how to fix it. A field inside its own framed box sets `box-shadow: none` and the box shows the focus (`:focus-within`). A checkbox is a small frame, filled in the tool's colour with a tick when on |
 | `Chip` | A small choice in a row: a suggestion (a preset; `selected` marks the one in use) or a toggle (`pressed`: a flag, a weekday), one look: on, a soft fill, an edge in the tool's colour and a tick. `square` for one letter (no tick), `mono` for code |
 | `SplitPane` | Two resizable panes: drag, arrow keys (Shift, Home, End), double click or Enter to reset; `direction`, `stackBelow`, `flush` (a line, for panes that touch), `px` (a side panel's width), `initialStacked`; sizes persisted by `id`, side by side and stacked apart. Hot (hover, drag, focus), the divider is a soft strip with a line in the tool's colour; while dragging, a badge shows the first pane's share |
-| `ThreePanes` | Side · main · detail, each resizable: the frame of the lens views |
-| `PanelHeader` | The strip at the top of a view: its icon on a solid `lg` `Tile` (or `lead`, a file-type logo), the title with `meta` under it, `actions` on the right. On `--tool-wash`, dotted towards the right (`.dotted` in global.css: the tool's colour, gone with tool colours off). Every view but the file view uses it; the file view's breadcrumb strip has the same ground |
+| `ThreePanes` | Side · main · detail, each resizable: the frame of the lens views. Framed panes (`--bg-2`, `--r-lg`) on `--bg-1`, the gap between them the handle; main and detail lined 3 px along the top in the tool's colour, `detailTool` for the details' own (`detailStatus` keeps a status colour with tool colours off) |
+| `LensGrid` | A lens on `ThreePanes` with its shared parts: side sections that fold, `.lead`, `.note`, `dl` value rows (edge to edge in the details), `.bar` (a pane's header strip), `.tbl`, `.trow`, `.tag`, `.params`, `.block` (code), `.hcard` (a card in a hue) |
+| `DetailHead` | The top of a details pane: a solid small `Tile` in what is selected's colour, its name (a button when it opens where it is written), then badges |
+| `PanelHeader` | The strip at the top of a view: its icon on a solid `lg` `Tile` (or `lead`, a file-type logo), the title with `meta` under it, `controls` beside it (a tool's sub-tabs or mode), `actions` on the right. On `--tool-wash`, dotted towards the right (`.dotted` in global.css: the tool's colour, gone with tool colours off). Every view but the file view uses it; the file view's breadcrumb strip has the same ground |
 | `Menu` | A button that opens a menu of named actions: the "…" at the end of a toolbar, for what doesn't earn a button. One main action per view as a button, the rest here |
 | `foldSections` (lib/actions) | On the side panel of a lens view: each `section > h3` folds (remembered per view), and Problems comes first when it has any |
 | `TreeView` | File trees and outlines; keyboard pattern, windowed over 300 rows |
 | `VirtualList` | Long lists of rows of any height (Problems, Resources cards, Log viewer): only rows in view are drawn, each measured once shown; `scrollToIndex`, `onrange` for page-by-page loading |
 | `CodeView` | Any code or YAML (CodeMirror 6), read-only or editable |
-| `Graph` | Node graphs (dagre layout, colour groups `g-<group>`, dashed edges for run-time links, run status `s-failed/changed/ok/rescued/never` as a glyph as well as a colour). `selected` outlines the node whose details show; `lane` on a node puts it in a named band (a pipeline's stage). Pan by dragging, zoom with the wheel; keyboard: arrows move between nodes (or pan), `+` `-` zoom, `0` fits, Enter selects. A minimap appears when the graph is bigger than its box; the view is kept when the same graph changes (a what-if value) and fitted afresh for a different one. The legend adds what the drawing uses: dashed nodes (`missingNode`), dashed edges (`dashedEdge`), statuses. A cut label's whole text is the node's tooltip |
+| `Graph` | Node graphs (dagre layout) on a faint grid. A node is a button: its `icon` on a soft `Tile`, its name and a `sub` line under it, on a `--bg-2` card edged in its hue (`hue`, else its `group`'s; a group without one is grey). A run's status (`failed/changed/ok/rescued/never`) takes the place of the hue and the icon, on a solid tile, and keeps its colour with Tool colours off. Edges are quiet lines; the selected node's and the hovered node's are lit in the hue of the view, a run-time link is dashed, a missing node is a dashed box. `selected` gives the node a firm border and a soft ring; `lane` on a node puts it in a named band (a pipeline's stage). Pan by dragging, zoom with the wheel; keyboard: arrows move between nodes (or pan), `+` `-` zoom, `0` fits, Enter selects. The legend card (top left) lists the lens's groups, each with its nodes' icon in its colour, and what the drawing uses: solid edges (`solidEdge`), dashed edges (`dashedEdge`), dashed nodes (`missingNode`), statuses; fitting puts a graph it would cover beside it or under it. The minimap, when the graph is bigger than its box, and the zoom buttons sit bottom right; the view is kept when the same graph changes (a what-if value) and fitted afresh for a different one. A cut name's whole text is the node's tooltip |
 | `EffectiveLines` | Config with an origin per line (CI, Compose) |
 | `Popover`, `Dialog`, `Tooltip` | Overlays on `--bg-2`; dialogs (and the palettes) round by `--r-xl`, trap focus and close on Esc. A tooltip is inverted (the text colour as its ground), its shortcut quieter beside the words |
 | `ContextMenu` | Right-click menus (also Shift+F10); entries built per open from the event; sentence case, an icon per entry. The item under the pointer or keyboard takes a soft fill; `Menu` and `Select` lists look the same |
@@ -317,7 +397,8 @@ Build once in `frontend/src/lib/components` and reuse:
 | `Kbd` | Key combos, as keycaps in the code font |
 | `Tile` | An icon on a rounded square in the tool's colour: soft or `solid`, `size` sm/md/lg/xl (20/28/40/56 at Comfortable, growing with the controls); `status` in place of the tool's colour. A soft tile turns grey with tool colours off |
 | `Card` | A framed block on the panel (a home card, a setting's group). `hue` gives the hue edge, a border in the tool's colour on a washed ground (the selected one, a callout), with `status` in that colour instead; `lift` for one that moves under the pointer |
-| `Pane` (features/shared) | A tool's titled panel: title, `meta`, `actions` over the body, with a 3 px line in the tool's colour along the top; `top={false}` for a pane beside the main ones |
+| `Pane` (features/shared) | A tool's titled panel: title, `meta`, `actions` over the body, with a 3 px line in the tool's colour along the top; `top={false}` for a pane beside the main ones; `lead` for a tile or icon before the title (a diff's side, red old and green new). Its actions are `IconButton`s with a tone (paste and open, clear, copy); its size is a `Badge` in `meta` |
+| `SendTo` (features/shared) | Under an output: **Send to** and the first tools that take text as chips, each with its icon in its tool's colour, the rest in a menu (`sendTargets` in `sendto.ts`) |
 | `EmptyState` | Nothing to show yet: a soft `Tile`, one sentence, the action that fills it |
 | `ErrorNote` | Something failed: icon, the reason, and `retry` (Try again) or other ways forward; `title` names what failed, the reason quieter under it; `inline` beside a field or a row. Never a bare red paragraph |
 | `ProblemItem` (features/lint) | One finding: severity icon, message, hint, line and column with the rule's code as a mono `Badge`; **Why?** and **Turn this rule off** as small buttons, the second shown on hover or focus. `inline` puts it on one line, for a long list (Problems) |
@@ -374,33 +455,41 @@ them when it changes, and rename the SVG if browser tabs keep the old one.
   (`$effect(() => active && commands.register([...]))`, or
   `toolCommands` for tools). Shortcuts via `shortcut()`; add them to
   `ShortcutsDialog` and `docs/shortcuts.html`.
-- **Tools.** One page: title and toolbar, input left, output right
+- **Tools.** One page: the tool's `PanelHeader` (its tile and title,
+  `meta` under it, its choices such as sub-tabs as `controls` beside
+  the title, actions on the right), its work tabs edge to edge under
+  it when it keeps several, then input left, output right
   (`ToolLayout`, `InputPane`, `Pane`) when the input can be a document;
-  the two resize, and a button at the end of the toolbar puts the
+  the two resize, and a button at the end of the header puts the
   input over the output instead (remembered per tool,
   `features/shared/panes.svelte.ts`: auto, or always side by side or
   stacked). Under 760 px of room or in a narrow window auto stacks
-  them, and the toolbar puts its controls on a second row with a
-  soft Beside · Stacked choice. The output pane is `TextOutput`
+  them, and the header's controls move to a strip under it with a
+  soft Beside · Stacked choice. A tool that draws strips of its own
+  (the Log viewer) takes the body edge to edge (`flush`). The output pane is `TextOutput`
   (`OutputPane` is the same, fed from a transform session).
   When it is a value or a small form (a timestamp, a cron expression,
   generator options), one column instead (`ToolLayout` `body`,
   `LineInput`, `Pane grow={false}`): the input on top, answers below,
   each as tall as its content. A tool with sub-tabs lists them in
-  `lib/tools.ts` (`tabs`), shows them as a `SegmentedControl` first in its
-  toolbar (`ToolTabs`) and renders through `TabbedTool`, which mounts a
+  `lib/tools.ts` (`tabs`), shows them as a `SegmentedControl` first among
+  its header's controls (`ToolTabs`) and renders through `TabbedTool`, which mounts a
   sub-tab when first shown and keeps it; the last sub-tab is remembered,
   and Home and the palette list each one by name. Requests go through
   `Job` / `TextJob` (newest answer wins, debounced while typing). One
   tool hands input to another with `handoff.send(tool, tab, input)`;
-  every output pane offers the tools that take text (**Send to**,
-  `features/shared/sendto.ts`): a tool that can take a text handed to
-  it calls `handoff.take` and is listed there.
+  every output pane offers the tools that take text (**Send to**, a
+  row of chips under it, `features/shared/sendto.ts`): a tool that can
+  take a text handed to it calls `handoff.take` and is listed there.
   One wording per action: **Try a sample**, **Clear** (the eraser),
   **Copy**. An option that is how a result is written (hex or base64,
   a diff's layout) is a display choice and is remembered; what was
   typed is not.
-  Results with several values give each its own copy button.
+  Results with several values give each its own copy button, right
+  after its value (not at the far end of the row).
+  A row of choices that is not a `SegmentedControl` (cards, chips) is a
+  `radiogroup` whose chosen radio alone has tabindex 0, and moves with
+  the arrow keys through `radioKeys` (`lib/utils/radio.ts`).
 - **Persistence.** `persisted()` is for display preferences only: the
   theme, sizes of panes, which tools are pinned or were opened last,
   the palette's last commands. Never persist tool input, what-if edits

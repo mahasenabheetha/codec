@@ -1,7 +1,9 @@
 <script lang="ts">
   import FileJson from '@lucide/svelte/icons/file-braces'
   import type CodeView from '../../lib/components/CodeView.svelte'
+  import Dices from '@lucide/svelte/icons/dices'
   import Badge from '../../lib/components/Badge.svelte'
+  import Button from '../../lib/components/Button.svelte'
   import { inferSchema } from '../../lib/api/json'
   import type { ToolDef } from '../../lib/tools'
   import { copyText } from '../../lib/utils/clipboard'
@@ -44,6 +46,9 @@
 <ToolLayout {tool}>
   {#snippet controls()}
     <ToolTabs {tool} />
+  {/snippet}
+  {#snippet actions()}
+    <Button variant="ghost" icon={Dices} tone="run" onclick={() => (jsonDoc.input = sampleDoc)}>Try a sample</Button>
   {/snippet}
   {#snippet input()}
     <InputPane session={jsonDoc} bind:editor onclear={clear} language="auto" placeholder="Paste one or more JSON samples (JSON Lines works too): the schema fits them all" />

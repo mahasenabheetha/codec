@@ -1,19 +1,31 @@
 <script lang="ts">
   import Button from '../../lib/components/Button.svelte'
   import ErrorNote from '../../lib/components/ErrorNote.svelte'
-  import { untrack } from 'svelte'
+  import { untrack, type Component } from 'svelte'
+  import Bell from '@lucide/svelte/icons/bell'
   import ChevronDown from '@lucide/svelte/icons/chevron-down'
   import ChevronRight from '@lucide/svelte/icons/chevron-right'
   import CircleCheck from '@lucide/svelte/icons/circle-check'
+  import CircleDot from '@lucide/svelte/icons/circle-dot'
+  import FileText from '@lucide/svelte/icons/file-text'
+  import ListChecks from '@lucide/svelte/icons/list-checks'
+  import Package from '@lucide/svelte/icons/package'
+  import Play from '@lucide/svelte/icons/play'
   import ScrollText from '@lucide/svelte/icons/scroll-text'
+  import Server from '@lucide/svelte/icons/server'
+  import Users from '@lucide/svelte/icons/users'
+  import Variable from '@lucide/svelte/icons/variable'
+  import Workflow from '@lucide/svelte/icons/workflow'
   import Skeleton from '../../lib/components/Skeleton.svelte'
   import Badge from '../../lib/components/Badge.svelte'
+  import DetailHead from '../../lib/components/DetailHead.svelte'
   import EmptyState from '../../lib/components/EmptyState.svelte'
   import LensGrid from '../../lib/components/LensGrid.svelte'
   import SearchInput from '../../lib/components/SearchInput.svelte'
-  import Graph, { type GraphNode } from '../../lib/components/Graph.svelte'
+  import Graph, { graphTool, statusIcon, statusTool, type GraphNode } from '../../lib/components/Graph.svelte'
   import SegmentedControl from '../../lib/components/SegmentedControl.svelte'
   import Select from '../../lib/components/Select.svelte'
+  import Tile from '../../lib/components/Tile.svelte'
   import type { PlaybookNode } from '../../lib/api/ansible'
   import { ansibleTabs } from './tabs.svelte'
   import { runColours } from './runColours'
@@ -161,10 +173,32 @@
       label: n.label,
       sub: (n.sub ?? n.kind) + (n.tasks ? ` · ${n.tasks} ${n.tasks === 1 ? 'task' : 'tasks'}` : ''),
       group: n.kind,
+      icon: kindIcon[n.kind],
       missing: n.missing && !n.external,
       status: colours?.get(n.id),
     })),
   )
+  const kindIcon: Record<string, Component> = { play: Play, role: Package, tasks: ListChecks, handler: Bell }
+  const taskIcon: Record<string, Component> = { role: Package, handler: Bell, include: ListChecks, import: ListChecks, block: ListChecks }
+  /** A step's hue: the one the map gives a role, a task file or a
+   *  handler; none for a plain task. */
+  function taskTool(kind: string): string | undefined {
+    const g = kind === 'role' ? 'role' : kind === 'handler' ? 'handler' : kind === 'include' || kind === 'import' ? 'tasks' : ''
+    return g ? graphTool(g) : undefined
+  }
+  // The details take the colour of what is selected: a run's status, or
+  // the hue of a map node or a step.
+  const detailTool = $derived.by(() => {
+    const s = sel
+    if (s?.kind === 'node') {
+      const c = colours?.get(s.node.id)
+      return c ? statusTool[c] : graphTool(s.node.kind)
+    }
+    return s?.kind === 'task' ? taskTool(s.task.kind) : undefined
+  })
+  const detailStatus = $derived(sel?.kind === 'node' && !!colours?.get(sel.node.id))
+  // Ansible's variable precedence has 22 levels; 1 is the lowest.
+  const TOP_RANK = 22
   const graphEdges = $derived((pgraph?.edges ?? []).map((e) => ({ from: e.from, to: e.to, label: e.kind, dashed: e.dynamic })))
   const legend = $derived(
     colours
@@ -176,10 +210,10 @@
           { group: 's-never', label: 'never ran' },
         ]
       : [
-          { group: 'play', label: 'play' },
-          { group: 'role', label: 'role' },
-          { group: 'tasks', label: 'task file' },
-          { group: 'handler', label: 'handler' },
+          { group: 'play', label: 'play', icon: Play },
+          { group: 'role', label: 'role', icon: Package },
+          { group: 'tasks', label: 'task file', icon: ListChecks },
+          { group: 'handler', label: 'handler', icon: Bell },
         ],
   )
   function selectNode(id: string) {
@@ -213,9 +247,10 @@
               <span class="twist"></span>
             {/if}
             <button type="button" class="tname" onclick={() => (sel = { kind: 'task', task: t })} ondblclick={() => jump(t.source)} title="Select; double-click opens where it is written">
-              {#if kindLabel[t.kind]}<span class="tkind k-{t.kind}">{kindLabel[t.kind]}</span>{/if}
+              {#if kindLabel[t.kind]}<span class="tkind" class:hued={!!taskTool(t.kind)} style:--tool={taskTool(t.kind)}>{kindLabel[t.kind]}</span>{/if}
               <span>{t.name}</span>
               {#if t.module && t.kind === 'task' && !t.name.startsWith(t.module)}<span class="tmod">{t.module.replace(/^ansible\.(builtin|legacy)\./, '')}</span>{/if}
+              {#if t.notify.length}<span class="tkind hued" style:--tool={graphTool('handler')} title="Notifies"><Bell size={10} />{t.notify.join(', ')}</span>{/if}
               {#if t.dynamic}<span class="tflag">dynamic</span>{/if}
               {#if t.missing}<span class="tflag err">not found</span>{/if}
               {#if t.when}<span class="twhen">when {t.when}</span>{/if}
@@ -232,7 +267,7 @@
   {@const g = groupBy.get(name)}
   <li>
     <button type="button" class="row gname" class:sel={sel?.kind === 'group' && sel.name === name} onclick={() => (sel = { kind: 'group', name })}>
-      <span class="tkind k-role">group</span> {name}
+      <span class="tkind hued" style:--tool={graphTool('role')}>group</span> {name}
       {#if g?.vars.length}<span class="muted">{g.vars.length} vars</span>{/if}
     </button>
     {#if g && !seen.includes(name)}
@@ -259,11 +294,11 @@
   {:else if !data}
     <div class="loading" aria-busy="true" aria-label="Reading the files"><Skeleton lines={8} /></div>
   {:else}
-    <LensGrid sideLabel="Ansible file" detailLabel="Selected item">
+    <LensGrid sideLabel="Ansible file" detailLabel="Selected item" {detailTool} {detailStatus}>
       {#snippet side()}
         {#if error}<ErrorNote inline message={`Showing the last result; reading again failed: ${error}`} retry={load} />{/if}
         <section>
-          <p class="kind">
+          <p class="lead">
             <Badge tone="accent">{inv ? 'Inventory' : pb?.kind === 'tasks' ? 'Task file' : 'Playbook'}</Badge>
             {#if pb?.role}<Badge>role {pb.role}</Badge>{/if}
           </p>
@@ -273,14 +308,18 @@
         {#if pb?.roles.length}
           <section>
             <h3>Roles <span class="count">{pb.roles.length}</span></h3>
-            <ul class="plain roles">
+            <ul class="rows">
               {#each pb.roles as r (r.name)}
-                <li class:missing={!r.found && !r.external}>
-                  <span class="rname">{r.name}</span>
-                  <span class="muted">
-                    {#if r.external}external: installed when the playbook runs{:else if !r.found}not in the folder{:else}{r.path}{r.elsewhere ? ' (another repository)' : ''}{/if}
+                <li class="role hued" style:--tool={graphTool('role')}>
+                  <span class="trow">
+                    <Tile icon={Package} size="sm" status={!r.found && !r.external ? 'warn' : undefined} />
+                    <span class="rname">{r.name}</span>
+                    <span class="end muted rwhere">
+                      {#if r.external}external{:else if !r.found}not in the folder{:else}{r.path}{r.elsewhere ? ' (another repository)' : ''}{/if}
+                    </span>
                   </span>
-                  {#if r.dependencies.length}<span class="muted">depends on {r.dependencies.join(', ')}</span>{/if}
+                  {#if r.external}<p class="note">Installed when the playbook runs.</p>{/if}
+                  {#if r.dependencies.length}<p class="note">depends on {r.dependencies.join(', ')}</p>{/if}
                 </li>
               {/each}
             </ul>
@@ -291,11 +330,13 @@
           <section>
             <h3>Variables <span class="count">{varNames.length}</span></h3>
             <SearchInput bind:value={varFilter} placeholder="Filter variables" label="Filter variables" />
-            <ul class="plain vlist">
+            <ul class="rows vlist">
               {#each varNames as [name, n] (name)}
                 <li>
-                  <button type="button" class="link mono" class:on={sel?.kind === 'var' && sel.name === name} onclick={() => (sel = { kind: 'var', name })}>{name}</button>
-                  {#if n > 1}<span class="muted">{n} places</span>{/if}
+                  <button type="button" class="trow" class:on={sel?.kind === 'var' && sel.name === name} onclick={() => (sel = { kind: 'var', name })}>
+                    <span class="mono vname">{name}</span>
+                    {#if n > 1}<span class="end muted">{n} places</span>{/if}
+                  </button>
                 </li>
               {/each}
             </ul>
@@ -305,9 +346,13 @@
         {#if pb?.files.length}
           <section>
             <h3>Files read <span class="count">{pb.files.length}</span></h3>
-            <ul class="plain files">
+            <ul class="rows">
               {#each pb.files as f (f.path)}
-                <li><button type="button" class="link" onclick={() => onopen({ file: f.path, line: 1 })}>{f.path}</button> <span class="muted">{f.role}{f.read ? '' : ' · not read'}</span></li>
+                <li class="trow">
+                  <FileText size={14} />
+                  <button type="button" class="link mono fpath" onclick={() => onopen({ file: f.path, line: 1 })} title={f.path}>{f.path}</button>
+                  <span class="end muted">{f.role}{f.read ? '' : ' · not read'}</span>
+                </li>
               {/each}
             </ul>
           </section>
@@ -329,26 +374,27 @@
         {#if pb}
           <nav class="bar">
             <SegmentedControl
+              soft
               label="View"
               options={[
-                { value: 'steps', label: 'Steps', title: 'Every step in the order Ansible runs it' },
-                { value: 'map', label: 'Map', title: 'Plays, roles, task files and handlers, and how they pull each other in' },
+                { value: 'steps', label: 'Steps', icon: ListChecks, title: 'Every step in the order Ansible runs it' },
+                { value: 'map', label: 'Map', icon: Workflow, title: 'Plays, roles, task files and handlers, and how they pull each other in' },
               ]}
               bind:value={view}
             />
             {#if view === 'steps'}
               <SearchInput bind:value={filter} placeholder="Filter tasks" label="Filter tasks" />
-              <button type="button" class="link" onclick={() => (collapsed = {})}>Expand all</button>
+              <span class="end"><Button size="sm" variant="ghost" onclick={() => (collapsed = {})}>Expand all</Button></span>
             {:else if runs.length}
-              <Select items={runItems} bind:value={colourBy} label="Colour by a run of the loaded log" />
+              <span class="end"><Select items={runItems} bind:value={colourBy} label="Colour by a run of the loaded log" /></span>
             {:else}
-              <span class="muted">Load a log in Ansible log to colour the map by a run</span>
+              <span class="end muted">Load a log in Ansible log to colour the map by a run</span>
             {/if}
           </nav>
           {#if view === 'map'}
             <div class="map">
               {#if graphNodes.length}
-                <Graph nodes={graphNodes} edges={graphEdges} label="Map of {base(path)}: plays, roles, task files and handlers" {legend} selected={sel?.kind === 'node' ? sel.node.id : null} dashedEdge="include, decided while running" missingNode="not in this folder" onselect={selectNode} />
+                <Graph nodes={graphNodes} edges={graphEdges} label="Map of {base(path)}: plays, roles, task files and handlers" {legend} selected={sel?.kind === 'node' ? sel.node.id : null} solidEdge="decided when read" dashedEdge="include, decided while running" missingNode="not in this folder" onselect={selectNode} />
               {:else}
                 <EmptyState icon={ScrollText} title="Nothing to draw" description="This file pulls in no roles, task files or handlers." />
               {/if}
@@ -358,13 +404,14 @@
             {#if pb.kind === 'tasks'}
               {@render tree(pb.tasks, 't', 0)}
               {#if pb.handlers.length}
-                <h4 class="phead">Handlers of role {pb.role}</h4>
+                <h4 class="hhead">Handlers of role {pb.role}</h4>
                 {@render tree(pb.handlers, 'h', 0)}
               {/if}
             {:else}
               {#each pb.plays as pl, pi (pi)}
                 <section class="play">
-                  <h4 class="phead">
+                  <h4 class="phead hued" style:--tool={graphTool('play')}>
+                    <Tile icon={Play} size="sm" solid />
                     <button type="button" class="link" onclick={() => jump(pl.source)}>Play {pl.name}</button>
                     {#if pl.hosts && pl.hosts !== pl.name}<span class="muted">hosts {pl.hosts}</span>{/if}
                     {#if pl.imported}<Badge>from {base(pl.imported)}</Badge>{/if}
@@ -394,18 +441,13 @@
         {#if sel?.kind === 'node'}
           {@const n = sel.node}
           {@const c = colours?.get(n.id)}
-          <header class="dhead">
-            {#if n.file}
-              <button type="button" class="dname" onclick={() => openNode(n)} title="Open where it is written">{n.label}</button>
-            {:else}
-              <span class="dname">{n.label}</span>
-            {/if}
+          <DetailHead icon={c ? statusIcon[c] : (kindIcon[n.kind] ?? ListChecks)} title={n.label} onopen={n.file ? () => openNode(n) : undefined}>
             <Badge tone="accent">{n.kind === 'tasks' ? 'task file' : n.kind}</Badge>
             {#if n.external}<Badge>external</Badge>{/if}
             {#if n.missing && !n.external}<Badge tone="err">not found</Badge>{/if}
             {#if n.assumed}<Badge tone="warn">assumed</Badge>{/if}
             {#if c}<Badge tone={c === 'failed' ? 'err' : c === 'changed' ? 'warn' : c === 'ok' ? 'ok' : c === 'rescued' ? 'accent' : 'neutral'}>{c === 'never' ? 'never ran' : c}</Badge>{/if}
-          </header>
+          </DetailHead>
           <dl>
             {#if n.file}<dt>Where</dt><dd class="mono">{n.file}{n.line ? `:${n.line}` : ''}</dd>{/if}
             {#if n.tasks}<dt>Tasks</dt><dd>{n.tasks} directly inside</dd>{/if}
@@ -418,12 +460,11 @@
           </dl>
         {:else if sel?.kind === 'task'}
           {@const t = sel.task}
-          <header class="dhead">
-            <button type="button" class="dname" onclick={() => jump(t.source)} title="Open where it is written">{t.name}</button>
+          <DetailHead icon={taskIcon[t.kind] ?? CircleDot} title={t.name} onopen={() => jump(t.source)}>
             {#if t.kind !== 'task'}<Badge tone="accent">{t.kind}</Badge>{/if}
             {#if t.dynamic}<Badge>dynamic</Badge>{/if}
             {#if t.missing}<Badge tone="err">not found</Badge>{/if}
-          </header>
+          </DetailHead>
           <dl>
             {#if t.module}<dt>Module</dt><dd class="mono">{t.module}</dd>{/if}
             {#if t.detail}<dt>{t.kind === 'include' || t.kind === 'import' || t.kind === 'role' ? 'Target' : 'Arguments'}</dt><dd class="mono">{t.detail}</dd>{/if}
@@ -449,8 +490,19 @@
         {:else if sel?.kind === 'var'}
           {@const name = sel.name}
           {@const defs = (pb?.variables ?? []).filter((v) => v.name === name)}
-          <header class="dhead"><span class="dname mono">{name}</span></header>
+          <DetailHead icon={Variable} title={name} mono>
+            {#if defs.length}<Badge tone="ok" solid mono>{defs[0].value}</Badge>{/if}
+          </DetailHead>
           <p class="note">Where it is defined, highest precedence first (Ansible's variable precedence). group_vars and host_vars apply only to hosts of that group or host.</p>
+          <h3>Precedence · higher wins</h3>
+          <ol class="ladder">
+            {#each defs as d, i (i)}
+              <li class:wins={i === 0}>
+                <span class="lv">{d.kind}{d.scope ? ` (${d.scope})` : ''}</span>
+                <span class="meter" title="Level {d.rank} of {TOP_RANK}"><i style:width="{(d.rank / TOP_RANK) * 100}%"></i></span>
+              </li>
+            {/each}
+          </ol>
           <table class="tbl defs">
             <thead><tr><th>Level</th><th>Value</th><th>Where</th></tr></thead>
             <tbody>
@@ -465,7 +517,7 @@
           </table>
         {:else if sel?.kind === 'group'}
           {@const g = groupBy.get(sel.name)}
-          <header class="dhead"><button type="button" class="dname" onclick={() => jump(g?.source)}>Group {sel.name}</button></header>
+          <DetailHead icon={Users} title="Group {sel.name}" onopen={g?.source ? () => jump(g.source) : undefined} />
           <dl>
             <dt>Hosts</dt><dd>{g?.hosts.length ? g.hosts.join(', ') : 'none directly'}</dd>
             {#if g?.children.length}<dt>Child groups</dt><dd>{g.children.join(', ')}</dd>{/if}
@@ -476,7 +528,9 @@
           {/if}
         {:else if sel?.kind === 'host'}
           {@const h = hostBy.get(sel.name)}
-          <header class="dhead"><button type="button" class="dname mono" onclick={() => jump(h?.source)}>{sel.name}</button>{#if (h?.count ?? 1) > 1}<Badge>{h!.count} hosts</Badge>{/if}</header>
+          <DetailHead icon={Server} title={sel.name} mono onopen={h?.source ? () => jump(h.source) : undefined}>
+            {#if (h?.count ?? 1) > 1}<Badge>{h!.count} hosts</Badge>{/if}
+          </DetailHead>
           <dl><dt>Groups</dt><dd>{h?.groups.join(', ')}</dd></dl>
           {#if h?.vars.length}
             <h3>Host variables</h3>
@@ -499,43 +553,28 @@
     padding: var(--s-4);
     color: var(--fg-2);
   }
-  .kind {
-    display: flex;
-    gap: var(--s-2);
-    margin: 0;
-  }
-  .roles,
-  .files {
-    display: flex;
-    flex-direction: column;
-    gap: var(--s-2);
-    font-size: var(--fs-sm);
-  }
-  .roles li {
-    display: flex;
-    flex-direction: column;
-    padding-left: var(--s-2);
-    border-left: 2px solid var(--ok);
-  }
-  .roles li.missing {
-    border-left-color: var(--fg-2);
+  .role .trow {
+    padding: 0;
   }
   .rname {
     font-weight: var(--fw-medium);
+    color: var(--fg-0);
+  }
+  .rwhere,
+  .fpath,
+  .vname {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .role .note {
+    margin: 0 0 var(--s-1) var(--control-h-sm);
   }
   .vlist {
     max-height: 40vh;
     overflow: auto;
     margin-top: var(--s-2);
-    font-size: var(--fs-sm);
-  }
-  .vlist li {
-    display: flex;
-    gap: var(--s-2);
-    align-items: baseline;
-  }
-  .vlist .on {
-    font-weight: var(--fw-semibold);
   }
   .map {
     flex: 1;
@@ -554,9 +593,15 @@
     display: flex;
     align-items: center;
     gap: var(--s-2);
-    margin: 0 0 var(--s-2);
-    font-size: var(--fs-md);
+    margin: 0 0 var(--s-1);
+    padding: var(--s-1) var(--s-2);
+    font-size: var(--fs-sm);
     font-weight: var(--fw-semibold);
+    background: var(--tool-accent-soft);
+    border-radius: var(--r-md);
+  }
+  .phead .link {
+    color: var(--fg-0);
   }
   .hhead {
     margin: var(--s-3) 0 var(--s-1);
@@ -580,7 +625,8 @@
     align-items: baseline;
     gap: 2px;
     width: 100%;
-    padding: 1px var(--s-1);
+    min-height: var(--control-h-sm);
+    padding: var(--s-1);
     text-align: left;
     color: var(--fg-0);
     background: none;
@@ -589,11 +635,10 @@
     font-size: var(--fs-sm);
   }
   .row:hover {
-    background: var(--bg-2);
+    background: var(--bg-3);
   }
   .row.sel {
-    background: var(--bg-3);
-    box-shadow: inset 2px 0 0 var(--accent);
+    background: var(--tool-accent-soft, var(--accent-soft));
   }
   .row.section .tname {
     font-weight: var(--fw-semibold);
@@ -629,27 +674,30 @@
   .gname {
     font-weight: var(--fw-medium);
   }
+  /* A step's kind and what it notifies: a small mark in the hue the map
+     gives the same thing (role, task file, handler). */
   .tkind {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0 var(--s-1);
     font-size: var(--fs-xs);
-    padding: 0 4px;
+    font-weight: var(--fw-medium);
     color: var(--fg-2);
     background: var(--bg-3);
     border-radius: var(--r-sm);
   }
-  .tkind.k-role {
-    color: var(--accent);
-  }
-  .tkind.k-include,
-  .tkind.k-import {
-    color: var(--info);
-  }
-  .tkind.k-handler {
-    color: var(--warn);
+  .tkind.hued {
+    color: var(--tool-ink);
+    background: var(--tool-accent-soft);
   }
   .tmod {
+    padding: 0 var(--s-1);
     font-family: var(--font-mono);
     font-size: var(--fs-xs);
-    color: var(--fg-2);
+    color: var(--fg-1);
+    background: var(--bg-3);
+    border-radius: var(--r-sm);
   }
   .tflag {
     font-size: var(--fs-xs);
@@ -664,6 +712,44 @@
     font-size: var(--fs-xs);
     color: var(--syn-expr-tpl);
     overflow-wrap: anywhere;
+  }
+  .ladder {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-2);
+    margin: 0 0 var(--s-3);
+    padding: 0;
+    list-style: none;
+    font-size: var(--fs-sm);
+  }
+  .ladder li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    align-items: center;
+    gap: var(--s-3);
+    color: var(--fg-1);
+  }
+  .ladder li.wins {
+    color: var(--fg-0);
+    font-weight: var(--fw-medium);
+  }
+  .lv {
+    overflow-wrap: anywhere;
+  }
+  .meter {
+    height: calc(var(--s-1) * 1.5);
+    overflow: hidden;
+    background: var(--bg-4);
+    border-radius: var(--r-full);
+  }
+  .meter i {
+    display: block;
+    height: 100%;
+    background: var(--fg-2);
+    border-radius: var(--r-full);
+  }
+  .wins .meter i {
+    background: var(--ok);
   }
   tr.wins td {
     background: var(--ok-soft);

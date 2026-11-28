@@ -107,9 +107,11 @@
 <ToolLayout {tool}>
   {#snippet controls()}
     <ToolTabs {tool} />
-    <span class="divider" aria-hidden="true"></span>
+  {/snippet}
+  {#snippet bar()}
     <SegmentedControl
       label="Direction"
+      soft
       bind:value={mode}
       options={[
         { value: 'decode', label: 'Decode' },
@@ -167,11 +169,6 @@
 </ToolLayout>
 
 <style>
-  .divider {
-    width: 1px;
-    height: 20px;
-    background: var(--border);
-  }
   .parts {
     flex: 0 1 auto;
     max-height: 55%;

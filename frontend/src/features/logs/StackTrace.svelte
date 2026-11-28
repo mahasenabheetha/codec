@@ -128,8 +128,9 @@
     line-height: var(--lh-code);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    background: var(--bg-2);
-    border-radius: var(--r-sm);
+    background: var(--bg-1);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
   }
   .head {
     color: var(--err);

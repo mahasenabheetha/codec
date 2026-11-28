@@ -1,6 +1,7 @@
 <script lang="ts">
   import Key from '@lucide/svelte/icons/key'
   import Play from '@lucide/svelte/icons/play'
+  import Dices from '@lucide/svelte/icons/dices'
   import type CodeView from '../../lib/components/CodeView.svelte'
   import Button from '../../lib/components/Button.svelte'
   import { toolById } from '../../lib/tools'
@@ -50,6 +51,7 @@
 
 <ToolLayout {tool}>
   {#snippet actions()}
+    <Button variant="ghost" icon={Dices} tone="run" onclick={() => (session.input = samples.jwt)}>Try a sample</Button>
     <Button variant="primary" icon={Play} tone="run" onclick={run} title={formatShortcut('Mod+Enter')}>Decode</Button>
   {/snippet}
   {#snippet input()}

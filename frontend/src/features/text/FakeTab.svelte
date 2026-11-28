@@ -14,7 +14,7 @@
   import Select from '../../lib/components/Select.svelte'
   import Toggle from '../../lib/components/Toggle.svelte'
   import { fakeKinds, fakeRows, lorem, type FakeColumn, type FakeFormat } from '../../lib/api/fake'
-  import type { ToolDef } from '../../lib/tools'
+  import { hueVar, type Hue, type ToolDef } from '../../lib/tools'
   import { copyText } from '../../lib/utils/clipboard'
   import { formatShortcut } from '../../lib/utils/platform'
   import TextOutput from '../shared/TextOutput.svelte'
@@ -98,6 +98,8 @@
   const language = $derived(mode === 'lorem' ? 'text' : format === 'json' || format === 'ndjson' ? 'json' : format === 'yaml' ? 'yaml' : 'text')
   const kindItems = $derived(kinds.map((k) => ({ value: k.Kind, label: k.Kind })))
   const about = (k: string) => kinds.find((x) => x.Kind === k)?.About ?? ''
+  // The colours CSV & TSV gives its columns, in the same order.
+  const columnHues: Hue[] = ['cyan', 'indigo', 'violet', 'peach', 'teal', 'lime', 'pink', 'orchid']
 
   toolShortcuts(() => active, { run: generate, copy: () => copyText(job.result?.output ?? ''), clear: () => job.reset() })
   toolStatus(() => active, () => {
@@ -112,6 +114,7 @@
   {#snippet controls()}
     <ToolTabs {tool} />
     <SegmentedControl
+      soft
       label="Make"
       bind:value={mode}
       options={[
@@ -123,22 +126,57 @@
   {#snippet actions()}
     <Button variant="primary" icon={RefreshCw} onclick={generate} title={formatShortcut('Mod+Enter')}>Generate</Button>
   {/snippet}
+  {#snippet bar()}
+    {#if mode === 'rows'}
+      <label class="label" for="fake-count">Rows</label>
+      <input id="fake-count" class="text tiny wide-num" type="number" min="1" max="10000" bind:value={count} />
+      <SegmentedControl
+        soft
+        label="Format"
+        bind:value={format}
+        options={[
+          { value: 'json', label: 'JSON' },
+          { value: 'ndjson', label: 'NDJSON' },
+          { value: 'csv', label: 'CSV' },
+          { value: 'yaml', label: 'YAML' },
+          { value: 'sql', label: 'SQL INSERT' },
+        ]}
+      />
+      {#if format === 'sql'}<input class="text small" bind:value={tableName} aria-label="Table name" placeholder="table" spellcheck="false" />{/if}
+    {:else}
+      <SegmentedControl
+        soft
+        label="Unit"
+        bind:value={unit}
+        options={[
+          { value: 'words', label: 'Words' },
+          { value: 'sentences', label: 'Sentences' },
+          { value: 'paragraphs', label: 'Paragraphs' },
+        ]}
+      />
+      <input class="text tiny wide-num" type="number" min="1" max="1000" bind:value={loremCount} aria-label="How many" />
+      <Toggle label='Start with "Lorem ipsum"' bind:checked={classic} />
+    {/if}
+    <span class="sep" aria-hidden="true"></span>
+    <label class="label" for="fake-seed">Seed</label>
+    <input id="fake-seed" class="text small" bind:value={seedText} placeholder="new each time" inputmode="numeric" spellcheck="false" title="The same seed and options give the same output, for tests that must not change" />
+    {#if seedText}<IconButton icon={Dices} label="New values each time" size="sm" onclick={() => (seedText = '')} />{:else}<IconButton icon={Pin} label="Keep this seed" size="sm" disabled={!job.result} onclick={keepSeed} />{/if}
+  {/snippet}
   {#snippet body()}
-    <Pane title={mode === 'rows' ? 'Columns' : 'Lorem ipsum'} grow={false}>
-      {#snippet meta()}
-        {#if mode === 'rows'}<span>{cols.length} {cols.length === 1 ? 'column' : 'columns'}</span>{/if}
+    {#if mode === 'rows'}
+    <Pane title="Columns" grow={false}>
+      {#snippet meta()}<Badge>{cols.length} {cols.length === 1 ? 'column' : 'columns'}</Badge>{/snippet}
+      {#snippet actions()}
+        <span class="label">Start from</span>
+        {#each Object.keys(presets) as p (p)}
+          <Chip onclick={() => usePreset(p)}>{p}</Chip>
+        {/each}
       {/snippet}
       <div class="opts">
-        {#if mode === 'rows'}
-          <div class="presets">
-            <span class="label">Start from</span>
-            {#each Object.keys(presets) as p (p)}
-              <Chip onclick={() => usePreset(p)}>{p}</Chip>
-            {/each}
-          </div>
           <div class="cols">
             {#each cols as c, i (c.key)}
-              <div class="col">
+              <div class="col hued" style:--tool={hueVar(columnHues[i % columnHues.length])}>
+                <span class="sw" aria-hidden="true"></span>
                 <input class="text name" bind:value={c.name} aria-label="Column {i + 1} name" spellcheck="false" />
                 <Select label="Kind of column {i + 1}" bind:value={c.kind} items={kindItems} />
                 {#if ranged(c.kind)}
@@ -158,47 +196,11 @@
                 <IconButton icon={X} label="Remove {c.name}" size="sm" onclick={() => cols.splice(i, 1)} />
               </div>
             {/each}
-            <div><Button size="sm" variant="ghost" icon={Plus} onclick={addColumn} disabled={cols.length >= 50}>Add column</Button></div>
           </div>
-          <div class="row">
-            <label class="label" for="fake-count">Rows</label>
-            <input id="fake-count" class="text tiny wide-num" type="number" min="1" max="10000" bind:value={count} />
-            <Select
-              label="Format"
-              bind:value={format}
-              items={[
-                { value: 'json', label: 'JSON' },
-                { value: 'ndjson', label: 'NDJSON' },
-                { value: 'csv', label: 'CSV' },
-                { value: 'yaml', label: 'YAML' },
-                { value: 'sql', label: 'SQL INSERT' },
-              ]}
-            />
-            {#if format === 'sql'}<input class="text small" bind:value={tableName} aria-label="Table name" placeholder="table" spellcheck="false" />{/if}
-          </div>
-        {:else}
-          <div class="row">
-            <SegmentedControl
-              label="Unit"
-              bind:value={unit}
-              options={[
-                { value: 'words', label: 'Words' },
-                { value: 'sentences', label: 'Sentences' },
-                { value: 'paragraphs', label: 'Paragraphs' },
-              ]}
-            />
-            <input class="text tiny wide-num" type="number" min="1" max="1000" bind:value={loremCount} aria-label="How many" />
-            <Toggle label='Start with "Lorem ipsum"' bind:checked={classic} />
-          </div>
-        {/if}
-        <div class="row">
-          <label class="label" for="fake-seed">Seed</label>
-          <input id="fake-seed" class="text small" bind:value={seedText} placeholder="new each time" inputmode="numeric" spellcheck="false" />
-          {#if seedText}<IconButton icon={Dices} label="New values each time" size="sm" onclick={() => (seedText = '')} />{:else}<IconButton icon={Pin} label="Keep this seed" size="sm" disabled={!job.result} onclick={keepSeed} />{/if}
-          <span class="dim">The same seed and options give the same output, for tests that must not change.</span>
-        </div>
+          <div><Button size="sm" icon={Plus} tone="add" onclick={addColumn} disabled={cols.length >= 50}>Add column</Button></div>
       </div>
     </Pane>
+    {/if}
     <TextOutput
       output={job.result?.output ?? null}
       error={job.error}
@@ -222,16 +224,23 @@
     flex-direction: column;
     gap: var(--s-3);
   }
-  .presets,
-  .row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--s-2) var(--s-3);
-  }
   .label {
     font-size: var(--fs-sm);
+    font-weight: var(--fw-medium);
     color: var(--fg-1);
+  }
+  .sep {
+    width: 1px;
+    align-self: stretch;
+    margin: 0 var(--s-1);
+    background: var(--border);
+  }
+  .sw {
+    flex: none;
+    width: 4px;
+    align-self: stretch;
+    background: var(--tool-accent);
+    border-radius: 2px;
   }
   .cols {
     display: flex;
@@ -252,13 +261,13 @@
     font-family: var(--font-mono);
     font-size: var(--fs-sm);
     color: var(--fg-0);
-    background: var(--bg-0);
+    background: var(--bg-1);
     border: 1px solid var(--border-strong);
-    border-radius: var(--r-sm);
+    border-radius: var(--r-md);
   }
   .text:focus {
     outline: none;
-    border-color: var(--accent);
+    border-color: var(--tool-accent);
   }
   .name {
     width: 150px;

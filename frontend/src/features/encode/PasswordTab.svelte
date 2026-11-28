@@ -6,6 +6,8 @@
   import EyeOff from '@lucide/svelte/icons/eye-off'
   import SquareAsterisk from '@lucide/svelte/icons/square-asterisk'
   import RefreshCw from '@lucide/svelte/icons/refresh-cw'
+  import Shield from '@lucide/svelte/icons/shield'
+  import Badge from '../../lib/components/Badge.svelte'
   import Button from '../../lib/components/Button.svelte'
   import EmptyState from '../../lib/components/EmptyState.svelte'
   import IconButton from '../../lib/components/IconButton.svelte'
@@ -13,7 +15,7 @@
   import Select from '../../lib/components/Select.svelte'
   import Toggle from '../../lib/components/Toggle.svelte'
   import { passphrases, passwords, type PassphraseRules, type Password } from '../../lib/api/encode'
-  import type { ToolDef } from '../../lib/tools'
+  import { hueVar, type Hue, type ToolDef } from '../../lib/tools'
   import { copyText } from '../../lib/utils/clipboard'
   import { formatShortcut } from '../../lib/utils/platform'
   import ErrorBanner from '../shared/ErrorBanner.svelte'
@@ -101,7 +103,16 @@
     return 'under a second'
   }
   const s = $derived(strength(bits))
+  const filled = $derived(Math.min(10, Math.ceil(bits / 12.8)))
   const mask = (v: string) => '•'.repeat(Math.min(v.length, 40))
+  const kind = (ch: string) => (/[0-9]/.test(ch) ? 'hued digit' : /[A-Za-z]/.test(ch) ? '' : 'hued symbol')
+  // A passphrase as its words and separators; with no separator it is one run.
+  const wordHues: Hue[] = ['teal', 'cyan', 'lime', 'violet', 'indigo']
+  function words(v: string) {
+    const sep = phrase.separator
+    if (!sep) return [{ text: v, sep: false, n: 0 }]
+    return v.split(sep).flatMap((text, n) => [...(n ? [{ text: sep, sep: true, n }] : []), { text, sep: false, n }])
+  }
 
   toolShortcuts(() => active, { run: generate, copy, clear: () => job.reset() })
   toolStatus(() => active, () => {
@@ -114,138 +125,356 @@
 <ToolLayout {tool}>
   {#snippet controls()}
     <ToolTabs {tool} />
-    <SegmentedControl
-      label="Kind"
-      bind:value={mode}
-      options={[
-        { value: 'password', label: 'Password' },
-        { value: 'passphrase', label: 'Passphrase', title: 'Random words: easier to type and remember for the same strength' },
-      ]}
-    />
   {/snippet}
   {#snippet actions()}
     <Button variant="primary" icon={RefreshCw} onclick={generate} title={formatShortcut('Mod+Enter')}>Generate</Button>
   {/snippet}
   {#snippet body()}
-    <Pane title={values.length > 1 ? `${values.length} ${mode === 'passphrase' ? 'passphrases' : 'passwords'}` : mode === 'passphrase' ? 'Passphrase' : 'Password'} grow={false}>
-      {#snippet meta()}
-        {#if values.length}<span class="strength {s.tone}">{bits} bits · {s.label}</span>{/if}
-      {/snippet}
-      {#snippet actions()}
-        <IconButton icon={hidden ? Eye : EyeOff} label={hidden ? 'Show' : 'Hide (for screen sharing)'} size="sm" active={hidden} onclick={() => (hidden = !hidden)} />
-        <IconButton icon={Copy} tone="copy" label={values.length > 1 ? 'Copy all' : 'Copy'} shortcut="Alt+C" size="sm" disabled={!values.length} onclick={copy} />
-      {/snippet}
-      {#if job.error}<ErrorBanner error={job.error} />{/if}
-      {#if values.length}
-        <div class="meter" aria-hidden="true"><span class={s.tone} style:width="{Math.min(100, (bits / 128) * 100)}%"></span></div>
-        <ul class="values">
-          {#each values as v, i (i)}
-            <li>
-              <code class:big={values.length === 1}>{hidden ? mask(v.value) : v.value}</code>
-              <IconButton icon={Copy} tone="copy" label="Copy" size="sm" onclick={() => copyText(v.value, mode === 'passphrase' ? 'Passphrase' : 'Password')} />
-            </li>
-          {/each}
-        </ul>
-        <p class="hint">
-          To guess it, an attacker who knows these rules and tries ten billion a second would need {crackTime(bits)}. Made on this machine from the operating system's secure random source; shown once,
-          never stored.
-        </p>
-      {:else if !job.error}
-        <EmptyState icon={SquareAsterisk} title={job.busy ? 'Generating…' : 'Choose the rules'} />
-      {/if}
-    </Pane>
-    <Pane title="Rules" grow={false}>
-      <div class="presets">
-        {#each presets as p (p.label)}
-          <Chip onclick={p.run}>{p.label}</Chip>
-        {/each}
-      </div>
-      <div class="form">
-        {#if mode === 'password'}
-          <div class="row">
-            <label class="label" for="pw-length">Length</label>
-            <input type="range" min="4" max="64" bind:value={length} aria-label="Length" />
-            <input id="pw-length" class="num" type="number" min="1" max="256" bind:value={length} />
-          </div>
-          <div class="row top">
-            <span class="label">Characters</span>
-            <div class="classes">
-              {#each classes as c (c.key)}
-                <div class="class">
-                  <Toggle label={c.label} bind:checked={c.on} title={c.title} />
-                  <label class="min" class:off={!c.on}>at least <input class="num small" type="number" min="0" max="256" disabled={!c.on} bind:value={c.min} aria-label="At least this many {c.label}" /></label>
-                </div>
-              {/each}
-            </div>
-          </div>
-          <div class="row">
-            <label class="label" for="pw-exclude">Leave out</label>
-            <input id="pw-exclude" class="text" bind:value={exclude} placeholder="characters a site refuses, e.g. <>&" spellcheck="false" />
-            <Toggle label="No look-alikes" bind:checked={noAmbiguous} title="Leave out I l 1 O 0 o" />
-          </div>
-        {:else}
-          <div class="row">
-            <label class="label" for="pp-words">Words</label>
-            <input type="range" min="3" max="12" bind:value={phrase.words} aria-label="Words" />
-            <input id="pp-words" class="num" type="number" min="1" max="20" bind:value={phrase.words} />
-          </div>
-          <div class="row">
-            <span class="label">Between words</span>
-            <Select
-              label="Separator"
-              bind:value={phrase.separator}
-              items={[
-                { value: '-', label: 'Hyphen -' },
-                { value: ' ', label: 'Space' },
-                { value: '.', label: 'Dot .' },
-                { value: '_', label: 'Underscore _' },
-                { value: '', label: 'Nothing' },
+    <div class="room">
+      <div class="grid">
+        <Pane title={values.length > 1 ? `${values.length} ${mode === 'passphrase' ? 'passphrases' : 'passwords'}` : mode === 'passphrase' ? 'Passphrase' : 'Password'} grow={false}>
+          {#snippet meta()}
+            {#if mode === 'password'}
+              <span class="legend">
+                <span class="k"><span class="sw letter"></span>letters</span>
+                <span class="k hued digit"><span class="sw"></span>digits</span>
+                <span class="k hued symbol"><span class="sw"></span>symbols</span>
+              </span>
+            {/if}
+          {/snippet}
+          {#snippet actions()}
+            <SegmentedControl
+              label="Kind"
+              soft
+              bind:value={mode}
+              options={[
+                { value: 'password', label: 'Password' },
+                { value: 'passphrase', label: 'Passphrase', title: 'Random words: easier to type and remember for the same strength' },
               ]}
             />
-            <Toggle label="Capitals" bind:checked={phrase.capitalize} title="Start each word with a capital" />
-            <Toggle label="A digit" bind:checked={phrase.number} title="A digit after one random word, for sites that ask for one" />
+            <IconButton icon={hidden ? Eye : EyeOff} label={hidden ? 'Show' : 'Hide (for screen sharing)'} size="sm" active={hidden} onclick={() => (hidden = !hidden)} />
+          {/snippet}
+          {#if job.error}<ErrorBanner error={job.error} />{/if}
+          {#if values.length}
+            <ul class="values" class:one={values.length === 1}>
+              {#each values as v, i (i)}
+                <li>
+                  <code class="value">
+                    {#if hidden}{mask(v.value)}
+                    {:else if mode === 'passphrase'}
+                      {#each words(v.value) as w, j (j)}
+                        {#if w.sep}<span class="sep">{w.text}</span>{:else}<span class="word hued" style:--tool={hueVar(wordHues[w.n % wordHues.length])}>{w.text}</span>{/if}
+                      {/each}
+                    {:else}
+                      {#each v.value as ch, j (j)}<span class={kind(ch)}>{ch}</span>{/each}
+                    {/if}
+                  </code>
+                  {#if values.length === 1}
+                    <Button icon={Copy} tone="copy" onclick={copy} title="Copy (Alt+C)">Copy</Button>
+                    <IconButton icon={RefreshCw} tone="run" box label="Generate again" onclick={generate} />
+                  {:else}
+                    <IconButton icon={Copy} tone="copy" label="Copy" size="sm" onclick={() => copyText(v.value, mode === 'passphrase' ? 'Passphrase' : 'Password')} />
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+            <div class="strength">
+              <div class="gauge" aria-hidden="true">
+                {#each { length: 10 }, i (i)}
+                  <span class:on={i < filled} class={i < 3 ? 'err' : i < 6 ? 'warn' : 'ok'}></span>
+                {/each}
+              </div>
+              <div class="facts">
+                <Badge tone={s.tone as 'ok' | 'warn' | 'err'} icon={Shield}>{s.label[0].toUpperCase() + s.label.slice(1)}</Badge>
+                <span><b class="mono">{bits}</b> <span class="dim">bits of entropy</span></span>
+                <span><span class="dim">At ten billion guesses a second:</span> <b>{crackTime(bits)}</b></span>
+              </div>
+              <p class="hint">Made on this machine from the operating system's secure random source; shown once, never stored. The guess time assumes the attacker knows these rules.</p>
+            </div>
+          {:else if !job.error}
+            <EmptyState icon={SquareAsterisk} title={job.busy ? 'Generating…' : 'Choose the rules'} />
+          {/if}
+        </Pane>
+
+        <Pane title="Options" grow={false}>
+          <div class="form">
+            <div class="group wide">
+              <span class="lbl">Start from</span>
+              <div class="chips">
+                {#each presets as p (p.label)}
+                  <Chip onclick={p.run}>{p.label}</Chip>
+                {/each}
+              </div>
+            </div>
+            {#if mode === 'password'}
+              <div class="group">
+                <div class="head"><label class="lbl" for="pw-length">Length</label><input id="pw-length" class="num" type="number" min="1" max="256" bind:value={length} /></div>
+                <input type="range" min="4" max="64" bind:value={length} aria-label="Length" />
+                <div class="scale" aria-hidden="true"><span>4</span><span>32</span><span>64</span></div>
+              </div>
+              <div class="group">
+                <span class="lbl">Characters</span>
+                <div class="chips">
+                  {#each classes as c (c.key)}
+                    <Chip pressed={c.on} title={c.title} onclick={() => (c.on = !c.on)}>{c.label}</Chip>
+                  {/each}
+                </div>
+                <div class="mins">
+                  {#each classes as c (c.key)}
+                    {#if c.on}
+                      <label class="min">at least <input class="num small" type="number" min="0" max="256" bind:value={c.min} aria-label="At least this many {c.label}" /> {c.label}</label>
+                    {/if}
+                  {/each}
+                </div>
+              </div>
+              <div class="group">
+                <Toggle label="No look-alikes" bind:checked={noAmbiguous} title="Leave out I l 1 O 0 o" />
+                <span class="dim">Leaves out I, l, 1, O, 0 and o</span>
+              </div>
+              <div class="group">
+                <label class="lbl" for="pw-exclude">Leave out</label>
+                <input id="pw-exclude" class="text" bind:value={exclude} placeholder="characters a site refuses, e.g. <>&" spellcheck="false" />
+              </div>
+            {:else}
+              <div class="group">
+                <div class="head"><label class="lbl" for="pp-words">Words</label><input id="pp-words" class="num" type="number" min="1" max="20" bind:value={phrase.words} /></div>
+                <input type="range" min="3" max="12" bind:value={phrase.words} aria-label="Words" />
+                <div class="scale" aria-hidden="true"><span>3</span><span>12</span></div>
+              </div>
+              <div class="group">
+                <span class="lbl">Between words</span>
+                <Select
+                  label="Separator"
+                  bind:value={phrase.separator}
+                  items={[
+                    { value: '-', label: 'Hyphen -' },
+                    { value: ' ', label: 'Space' },
+                    { value: '.', label: 'Dot .' },
+                    { value: '_', label: 'Underscore _' },
+                    { value: '', label: 'Nothing' },
+                  ]}
+                />
+              </div>
+              <div class="group">
+                <Toggle label="Capitals" bind:checked={phrase.capitalize} title="Start each word with a capital" />
+                <Toggle label="A digit" bind:checked={phrase.number} title="A digit after one random word, for sites that ask for one" />
+              </div>
+              <p class="dim wide">Words from the EFF large word list (7,776 words, 12.9 bits each), CC BY 3.0 US, Electronic Frontier Foundation.</p>
+            {/if}
+            <div class="group">
+              <label class="lbl" for="pw-count">How many</label>
+              <input id="pw-count" class="num" type="number" min="1" max="20" bind:value={count} />
+            </div>
           </div>
-          <p class="hint">Words from the EFF large word list (7,776 words, 12.9 bits each), CC BY 3.0 US, Electronic Frontier Foundation.</p>
-        {/if}
-        <div class="row">
-          <label class="label" for="pw-count">How many</label>
-          <input id="pw-count" class="num" type="number" min="1" max="20" bind:value={count} />
-        </div>
+        </Pane>
       </div>
-    </Pane>
+    </div>
   {/snippet}
 </ToolLayout>
 
 <style>
-  .presets {
+  .room {
+    flex: 1;
+    min-height: 0;
     display: flex;
-    flex-wrap: wrap;
-    gap: var(--s-2);
-    padding: var(--s-3) var(--s-4) 0;
+    container-type: inline-size;
   }
-  .form {
-    padding: var(--s-4);
-    display: flex;
-    flex-direction: column;
+  .grid {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(320px, 1fr);
+    align-items: start;
     gap: var(--s-3);
   }
-  .row {
+  @container (max-width: 860px) {
+    .grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .legend {
+    display: inline-flex;
+    gap: var(--s-3);
+  }
+  .k {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-1);
+    font-size: var(--fs-xs);
+    color: var(--fg-2);
+  }
+  .sw {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    background: var(--tool-accent);
+  }
+  .sw.letter {
+    background: var(--fg-0);
+  }
+  /* Each kind of character keeps one colour, here and in the legend. */
+  .digit {
+    --tool: var(--hue-cyan);
+  }
+  .symbol {
+    --tool: var(--hue-peach);
+  }
+  .values {
+    margin: 0;
+    padding: var(--s-3) var(--s-4);
+    list-style: none;
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: var(--s-2);
+  }
+  .values.one {
+    padding: var(--s-6) var(--s-5);
+  }
+  li {
+    display: flex;
     align-items: center;
     gap: var(--s-3);
   }
-  .row.top {
-    align-items: flex-start;
+  .values:not(.one) li {
+    padding-bottom: var(--s-2);
+    border-bottom: 1px solid var(--border);
   }
-  .label {
-    width: 110px;
+  .value {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--fs-md);
+    color: var(--fg-0);
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+  .one .value {
+    font-size: var(--fs-3xl);
+    letter-spacing: 0.06em;
+  }
+  .value .digit,
+  .value .symbol {
+    color: var(--tool-accent);
+  }
+  .value .symbol {
+    font-weight: var(--fw-semibold);
+  }
+  .word {
+    padding: 2px var(--s-2);
+    border-radius: var(--r-md);
+    color: var(--tool-accent);
+    background: var(--tool-accent-soft);
+  }
+  .one .word {
+    letter-spacing: 0;
+  }
+  .sep {
+    color: var(--fg-2);
+    white-space: pre;
+  }
+  .strength {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-3);
+    padding: 0 var(--s-5) var(--s-5);
+  }
+  .gauge {
+    display: grid;
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .gauge span {
+    height: 8px;
+    border-radius: var(--r-full);
+    background: var(--bg-3);
+  }
+  .gauge .on.err {
+    background: var(--err);
+  }
+  .gauge .on.warn {
+    background: var(--warn);
+  }
+  .gauge .on.ok {
+    background: var(--ok);
+  }
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-2) var(--s-5);
     font-size: var(--fs-sm);
+    color: var(--fg-0);
+  }
+  b {
+    font-weight: var(--fw-semibold);
+  }
+  .mono {
+    font-family: var(--font-mono);
+  }
+  .dim {
+    margin: 0;
+    font-size: var(--fs-xs);
+    color: var(--fg-2);
+  }
+  .facts .dim {
+    font-size: var(--fs-sm);
+  }
+  .hint {
+    margin: 0;
+    font-size: var(--fs-xs);
+    color: var(--fg-2);
+  }
+  .form {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: var(--s-5) var(--s-6);
+    padding: var(--s-4);
+  }
+  .wide {
+    grid-column: 1 / -1;
+  }
+  .group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-2);
+    min-width: 0;
+  }
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .lbl {
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-medium);
     color: var(--fg-1);
   }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-1);
+  }
+  .mins {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-1) var(--s-3);
+  }
+  .min {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-1);
+    font-size: var(--fs-xs);
+    color: var(--fg-2);
+  }
   input[type='range'] {
-    width: 220px;
-    accent-color: var(--accent);
+    width: 100%;
+    accent-color: var(--tool-accent);
+  }
+  .scale {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: var(--fs-xs);
+    color: var(--fg-2);
   }
   .num,
   .text {
@@ -256,110 +485,21 @@
     color: var(--fg-0);
     background: var(--bg-0);
     border: 1px solid var(--border-strong);
-    border-radius: var(--r-sm);
+    border-radius: var(--r-md);
   }
   .num {
     width: 72px;
   }
   .num.small {
     width: 56px;
+    height: var(--control-h-sm);
   }
   .text {
-    width: 260px;
+    width: 100%;
   }
   .num:focus,
   .text:focus {
     outline: none;
     border-color: var(--accent);
-  }
-  .classes {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--s-3) var(--s-6);
-  }
-  .class {
-    display: flex;
-    align-items: center;
-    gap: var(--s-2);
-  }
-  .min {
-    display: flex;
-    align-items: center;
-    gap: var(--s-1);
-    font-size: var(--fs-sm);
-    color: var(--fg-2);
-  }
-  .min.off {
-    opacity: 0.5;
-  }
-  .meter {
-    height: 4px;
-    margin: var(--s-3) var(--s-3) 0;
-    background: var(--bg-3);
-    border-radius: var(--r-full);
-    overflow: hidden;
-  }
-  .meter span {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    transition: width var(--dur-2, 200ms) ease;
-  }
-  .meter .ok {
-    background: var(--ok);
-  }
-  .meter .warn {
-    background: var(--warn);
-  }
-  .meter .err {
-    background: var(--err);
-  }
-  .values {
-    margin: 0;
-    padding: var(--s-3);
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: var(--s-2);
-  }
-  li {
-    display: flex;
-    align-items: center;
-    gap: var(--s-2);
-    padding: var(--s-2) var(--s-2) var(--s-2) var(--s-3);
-    background: var(--bg-1);
-    border: 1px solid var(--border);
-    border-radius: var(--r-md);
-  }
-  code {
-    /* As wide as the value, so Copy sits right after it. */
-    flex: 0 1 auto;
-    min-width: 0;
-    font-size: var(--fs-md);
-    color: var(--fg-0);
-    overflow-wrap: anywhere;
-    user-select: all;
-  }
-  code.big {
-    font-size: var(--fs-lg);
-    letter-spacing: 0.02em;
-  }
-  .hint {
-    margin: 0;
-    padding: 0 var(--s-3) var(--s-3);
-    font-size: var(--fs-sm);
-    color: var(--fg-2);
-  }
-  .form .hint {
-    padding: 0;
-  }
-  .strength.ok {
-    color: var(--ok);
-  }
-  .strength.warn {
-    color: var(--warn);
-  }
-  .strength.err {
-    color: var(--err);
   }
 </style>

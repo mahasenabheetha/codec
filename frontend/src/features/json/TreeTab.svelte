@@ -2,9 +2,15 @@
   import ListTree from '@lucide/svelte/icons/list-tree'
   import ChevronsDownUp from '@lucide/svelte/icons/chevrons-down-up'
   import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down'
-  import type CodeView from '../../lib/components/CodeView.svelte'
-  import EmptyState from '../../lib/components/EmptyState.svelte'
+  import Check from '@lucide/svelte/icons/check'
+  import CircleX from '@lucide/svelte/icons/circle-x'
+  import Copy from '@lucide/svelte/icons/copy'
+  import Dices from '@lucide/svelte/icons/dices'
+  import Link from '@lucide/svelte/icons/link'
   import IconButton from '../../lib/components/IconButton.svelte'
+  import type CodeView from '../../lib/components/CodeView.svelte'
+  import Badge from '../../lib/components/Badge.svelte'
+  import EmptyState from '../../lib/components/EmptyState.svelte'
   import SearchInput from '../../lib/components/SearchInput.svelte'
   import Button from '../../lib/components/Button.svelte'
   import { flattenJSON, formatJSON, jsonStats, type Leaf, type Stats } from '../../lib/api/json'
@@ -48,6 +54,14 @@
     }
   })
 
+  // The node picked, and its path in parts for the strip over the tree.
+  let picked = $state('')
+  $effect(() => {
+    void jsonDoc.input
+    picked = ''
+  })
+  const crumbs = $derived(picked === '.' ? ['.'] : (picked.match(/\.[^.[]+|\[[^\]]*\]/g) ?? []))
+
   const q = $derived(query.trim().toLowerCase())
   const matches = $derived(q && job.result?.leaves ? job.result.leaves.filter((l) => l.path.toLowerCase().includes(q) || l.value.toLowerCase().includes(q)) : [])
   const jump = (line: number, column: number) => editor?.selectPosition(line, column)
@@ -64,13 +78,26 @@
   {#snippet controls()}
     <ToolTabs {tool} />
   {/snippet}
+  {#snippet actions()}
+    <Button variant="ghost" icon={Dices} tone="run" onclick={() => (jsonDoc.input = sampleDoc)}>Try a sample</Button>
+  {/snippet}
   {#snippet input()}
-    <InputPane session={jsonDoc} bind:editor onclear={() => (jsonDoc.clear(), job.reset())} language="auto" placeholder="Paste JSON, JSONC or JSON5 to see it as a tree" />
+    <InputPane session={jsonDoc} bind:editor onclear={() => (jsonDoc.clear(), job.reset())} language="auto" placeholder="Paste JSON, JSONC or JSON5 to see it as a tree">
+      {#snippet badges()}
+        {#if job.error}<Badge tone="err" icon={CircleX}>Not JSON</Badge>
+        {:else if job.result}<Badge tone="ok" icon={Check}>Valid</Badge>{/if}
+      {/snippet}
+    </InputPane>
   {/snippet}
   {#snippet output()}
     <Pane title="Tree">
+      {#snippet meta()}
+        {#if job.result?.leaves}<Badge tone="accent">{job.result.leaves.length.toLocaleString()} values</Badge>{/if}
+      {/snippet}
       {#snippet actions()}
         {#if job.result?.value !== undefined}
+          <div class="find"><SearchInput bind:value={query} label="Find in the tree" placeholder="Find a key, path or value" /></div>
+          {#if q}<span class="hits">{matches.length.toLocaleString()} {matches.length === 1 ? 'match' : 'matches'}</span>{/if}
           <IconButton icon={ChevronsUpDown} label="Open everything" size="sm" onclick={() => ((openAll = true), foldAll++)} />
           <IconButton icon={ChevronsDownUp} label="Fold everything" size="sm" onclick={() => ((openAll = false), foldAll++)} />
         {/if}
@@ -90,7 +117,15 @@
           <p class="hint">Query, Paths and Format still work on it.</p>
         </div>
       {:else if job.result?.value !== undefined}
-        <div class="search"><SearchInput bind:value={query} placeholder="Find a key, path or value" /></div>
+        {#if picked && !q}
+          <div class="crumbs">
+            <Link size={13} />
+            <span class="parts">
+              {#each crumbs as c, i (i)}<span class:last={i === crumbs.length - 1}>{c}</span>{/each}
+            </span>
+            <Button size="sm" variant="ghost" icon={Copy} tone="copy" onclick={() => copyText(picked, 'Path')}>Copy path</Button>
+          </div>
+        {/if}
         <div class="tree">
           {#if q}
             {#each matches.slice(0, 500) as m (m.path)}
@@ -104,7 +139,7 @@
             {#if matches.length > 500}<p class="hint pad">Showing 500 of {matches.length.toLocaleString()} matches.</p>{/if}
           {:else}
             {#key foldAll}
-              <JsonTree value={job.result.value} all={openAll} />
+              <JsonTree value={job.result.value} all={openAll} {picked} onpick={(p) => (picked = p)} />
             {/key}
           {/if}
         </div>
@@ -118,9 +153,46 @@
 </ToolLayout>
 
 <style>
-  .search {
-    padding: var(--s-2) var(--s-3);
+  .find {
+    width: 240px;
+    min-width: 120px;
+    flex: 0 1 auto;
+    display: flex;
+  }
+  .find > :global(*) {
+    flex: 1;
+    min-width: 0;
+  }
+  .hits {
+    font-size: var(--fs-xs);
+    color: var(--fg-2);
+    white-space: nowrap;
+  }
+  /* The picked node's path, a part at a time, the last one in the tool's colour. */
+  .crumbs {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    min-height: var(--control-h);
+    padding: var(--s-1) var(--s-1) var(--s-1) var(--s-3);
+    color: var(--tool-accent);
+    background: var(--tool-wash);
     border-bottom: 1px solid var(--border);
+  }
+  .parts {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--s-1);
+    font-family: var(--font-mono);
+    font-size: var(--fs-sm);
+    color: var(--fg-1);
+  }
+  .parts .last {
+    font-weight: var(--fw-semibold);
+    color: var(--tool-accent);
   }
   .tree {
     flex: 1;

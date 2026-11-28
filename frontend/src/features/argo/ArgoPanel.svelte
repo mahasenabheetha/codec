@@ -14,23 +14,29 @@
 
 <script lang="ts">
   import ErrorNote from '../../lib/components/ErrorNote.svelte'
-  import { foldSections } from '../../lib/actions/foldSections'
-  import ThreePanes from '../../lib/components/ThreePanes.svelte'
-  import { untrack } from 'svelte'
+  import { untrack, type Component } from 'svelte'
+  import Box from '@lucide/svelte/icons/box'
   import ChevronRight from '@lucide/svelte/icons/chevron-right'
   import CircleCheck from '@lucide/svelte/icons/circle-check'
   import FileText from '@lucide/svelte/icons/file-text'
+  import Globe from '@lucide/svelte/icons/globe'
+  import Pause from '@lucide/svelte/icons/pause'
   import Play from '@lucide/svelte/icons/play'
+  import Rocket from '@lucide/svelte/icons/rocket'
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw'
   import X from '@lucide/svelte/icons/x'
   import Workflow from '@lucide/svelte/icons/workflow'
   import Skeleton from '../../lib/components/Skeleton.svelte'
   import Badge from '../../lib/components/Badge.svelte'
   import Button from '../../lib/components/Button.svelte'
+  import DetailHead from '../../lib/components/DetailHead.svelte'
   import EmptyState from '../../lib/components/EmptyState.svelte'
-  import Graph from '../../lib/components/Graph.svelte'
+  import Graph, { graphTool, statusIcon, statusTool } from '../../lib/components/Graph.svelte'
   import IconButton from '../../lib/components/IconButton.svelte'
+  import LensGrid from '../../lib/components/LensGrid.svelte'
   import Select from '../../lib/components/Select.svelte'
+  import Tile from '../../lib/components/Tile.svelte'
+  import { hueVar } from '../../lib/tools'
   import { isAbort } from '../../lib/api/client'
   import {
     analyzeArgo,
@@ -172,6 +178,8 @@
     if (r.phase === 'Running' || r.phase === 'Pending') return 'changed' as const
     return 'never' as const // Skipped, Omitted
   }
+  // How the selected step went in the run: the details take its colour.
+  const selStatus = $derived(selected ? statusOf(ran(selected)) : undefined)
   const tookOf = (r: RunOf | undefined) => (r?.from && r.to ? formatSpan(new Date(r.to).getTime() - new Date(r.from).getTime()) : r?.from ? 'running' : '')
 
   const graphNodes = $derived(
@@ -184,6 +192,7 @@
           .filter(Boolean)
           .join(' · '),
         group: typeGroup(n),
+        icon: typeIcon[typeGroup(n)],
         missing: !!n.error || n.when?.result === 'false',
         status: statusOf(r),
       }
@@ -203,11 +212,13 @@
   }
   const graphEdges = $derived((container?.edges ?? []).map((e) => ({ from: e.from, to: e.to, label: e.label })))
   const legend = [
-    { group: 'workload', label: 'Container / script' },
-    { group: 'network', label: 'Steps / DAG' },
-    { group: 'config', label: 'Resource' },
-    { group: 'scaling', label: 'Suspend' },
+    { group: 'workload', label: 'Container / script', icon: Box },
+    { group: 'network', label: 'Steps / DAG', icon: Workflow },
+    { group: 'config', label: 'Resource', icon: FileText },
+    { group: 'scaling', label: 'Suspend', icon: Pause },
   ]
+  // The icon on a step's tile in the graph, by its colour group.
+  const typeIcon: Record<string, Component> = { workload: Box, network: Workflow, config: FileText, scaling: Pause, rbac: Globe }
 
   function select(id: string) {
     const n = byId.get(id)
@@ -312,8 +323,7 @@
   {:else}
     {@const loaded = data}
     {#snippet sidePane()}
-      <aside class="side" class:solo={!result} aria-label="Workflow and parameters" use:foldSections={'argo'}>
-          {#if error}<ErrorNote inline message={`Showing the last result; reading again failed: ${error}`} retry={load} />{/if}
+        {#if error}<ErrorNote inline message={`Showing the last result; reading again failed: ${error}`} retry={load} />{/if}
         {#if loaded.workflows.length}
           <section>
             <h3>Workflow</h3>
@@ -321,7 +331,7 @@
               <Select items={workflowItems} value={workflow} label="Workflow" onchange={(v) => (workflow = v)} />
             {/if}
             {#if result}
-              <p class="wf">
+              <p class="lead wf">
                 <Badge tone="accent">{result.workflow.kind}</Badge>
                 <span class="wfname">{result.workflow.via ? 'submitted by ' + result.workflow.via.sensor : result.workflow.name}</span>
               </p>
@@ -340,8 +350,8 @@
                 </Button>
               </div>
               {#if paramFile}
-                <p class="chipline">
-                  <span class="chip">{paramFile}</span>
+                <p class="tags pfile">
+                  <span class="tag on mono"><FileText size={12} />{paramFile}</span>
                   <IconButton icon={X} label="Stop using {paramFile}" size="sm" onclick={() => (paramFile = '')} />
                 </p>
               {/if}
@@ -349,7 +359,12 @@
               <ul class="params">
                 {#each result.params as p (p.name)}
                   <li>
-                    <label for="{uid}-param-{p.name}">{p.name}</label>
+                    <label for="{uid}-param-{p.name}">
+                      {p.name}
+                      {#if p.name! in params}<Badge tone="warn">what-if</Badge>
+                      {:else if p.state === 'runtime'}<Badge tone="info">run time</Badge>
+                      {:else if p.state === 'missing'}<Badge tone="err">missing</Badge>{/if}
+                    </label>
                     <div class="prow">
                       {#if p.enum?.length}
                         <select id="{uid}-param-{p.name}" value={params[p.name!] ?? ''} onchange={(e) => setParam(p.name!, e.currentTarget.value)}>
@@ -404,8 +419,10 @@
           <section>
             <h3>Argo CD</h3>
             {#each loaded.apps as app, ai (ai)}
-              <article class="app">
+              <!-- An application is Argo CD's, not the workflow's: a card in its own hue. -->
+              <article class="app hcard hued" class:solo={!result} style:--tool={hueVar('orchid')}>
                 <button type="button" class="apphead" onclick={() => onopen(app.source)} title="Open where it is written">
+                  <Tile icon={Rocket} size="sm" />
                   <span class="kind">{app.kind}</span>
                   <span class="name">{app.name}</span>
                 </button>
@@ -443,125 +460,132 @@
             {/each}
           </section>
         {/if}
-      </aside>
     {/snippet}
     {#snippet mainPane()}
-        <main class="main">
-          <nav class="trail" aria-label="Where you are in the workflow">
-            {#if result!.roots.length > 1}
-              <select aria-label="Start from" value={rootIdx} onchange={(e) => setRoot(+e.currentTarget.value)}>
-                <option value={0}>Entrypoint</option>
-                <option value={1}>Exit handler</option>
-              </select>
-            {/if}
-            {#each trail as t, i (t.id)}
-              {#if i > 0}<ChevronRight size={12} />{/if}
-              <button type="button" class="crumb" class:current={t.id === containerId} onclick={() => openContainer(t.id)}>{t.name}</button>
-            {/each}
-            {#if loading}<span class="muted">Resolving…</span>{/if}
-          </nav>
+        <nav class="bar trail" aria-label="Where you are in the workflow">
+          {#if result!.roots.length > 1}
+            <select aria-label="Start from" value={rootIdx} onchange={(e) => setRoot(+e.currentTarget.value)}>
+              <option value={0}>Entrypoint</option>
+              <option value={1}>Exit handler</option>
+            </select>
+          {/if}
+          {#each trail as t, i (t.id)}
+            {#if i > 0}<ChevronRight size={12} />{/if}
+            <button type="button" class="crumb" class:current={t.id === containerId} onclick={() => openContainer(t.id)}>{t.name}</button>
+          {/each}
+          {#if loading}<span class="muted">Resolving…</span>{/if}
           {#if runs.length}
-            <div class="runbar">
+            <span class="end runpick">
               <label for="{uid}-run">Coloured by the run</label>
-              <select id="{uid}-run" value={runPick ?? -1} onchange={(e) => (runPick = +e.currentTarget.value < 0 ? null : +e.currentTarget.value)}>
+              <select id="{uid}-run" value={runPick ?? -1} title={runChoice ? `From the Log viewer tab ${runChoice.viewer.title}` : undefined} onchange={(e) => (runPick = +e.currentTarget.value < 0 ? null : +e.currentTarget.value)}>
                 <option value={-1}>Best fit{runChoice && runPick === null ? `: ${runChoice.run.name}` : ''}</option>
                 {#each runs as r (r.viewer.key)}<option value={r.viewer.key}>{r.run.name} ({r.run.phase ?? '?'}) · {r.viewer.title}</option>{/each}
                 <option value={0}>None</option>
               </select>
-              {#if runChoice}<span class="muted">from the Log viewer tab {runChoice.viewer.title}</span>{/if}
-            </div>
+            </span>
           {/if}
-          <div class="graph">
-            <Graph nodes={graphNodes} edges={graphEdges} label="Steps and tasks of {container?.name ?? 'the workflow'}" {legend} selected={selectedId} missingNode="skipped or unresolved" onselect={select} />
-          </div>
-        </main>
+        </nav>
+        <div class="graph">
+          <Graph nodes={graphNodes} edges={graphEdges} label="Steps and tasks of {container?.name ?? 'the workflow'}" {legend} selected={selectedId} solidEdge="runs after" missingNode="skipped or unresolved" onselect={select} />
+        </div>
     {/snippet}
     {#snippet detailPane()}
-        <aside class="detail" aria-label="Selected step">
-          {#if selected}
-            <header>
-              <span class="dname">{selected.name}</span>
-              {#if selected.type}<Badge>{selected.type}</Badge>{/if}
-              {#if selected.when?.result === 'false'}<Badge tone="warn">skipped</Badge>{/if}
-              {#if selected.error}<Badge tone="err">missing</Badge>{/if}
-            </header>
-            <dl>
-              {#if selected.ref}<dt>templateRef</dt><dd>{@render where(selected.def, selected.ref)}</dd>
-              {:else if selected.template}<dt>Template</dt><dd>{@render where(selected.def, selected.template)}</dd>{/if}
-              {#if selected.call}<dt>Called at</dt><dd>{@render where(selected.call, 'step')}</dd>{/if}
-              {#if selected.image}<dt>Image</dt><dd class="mono">{selected.image}</dd>{/if}
-              {#if selected.action}<dt>Action</dt><dd>{selected.action}</dd>{/if}
-              {#if selected.depends}<dt>Depends</dt><dd>{selected.depends}</dd>{/if}
-              {#if selected.when}
-                <dt>When</dt>
-                <dd>
-                  {@render value(selected.when.value)}
-                  {#if selected.when.result}<span class="res {selected.when.result}"> → {selected.when.result}</span>
-                  {:else if selected.when.error}<span class="muted"> ({selected.when.error})</span>
-                  {:else}<span class="muted"> (known at run time)</span>{/if}
-                </dd>
+        {#if selected}
+          {@const r = ran(selected)}
+          <DetailHead icon={selStatus ? statusIcon[selStatus] : (typeIcon[typeGroup(selected)] ?? Box)} title={selected.name}>
+            {#if selStatus}<Badge tone={selStatus === 'failed' ? 'err' : selStatus === 'ok' ? 'ok' : selStatus === 'changed' ? 'warn' : 'neutral'}>{r?.phase ?? "didn't run"}</Badge>{/if}
+            {#if selected.type}<Badge>{selected.type}</Badge>{/if}
+            {#if selected.when?.result === 'false'}<Badge tone="warn">skipped</Badge>{/if}
+            {#if selected.error}<Badge tone="err">missing</Badge>{/if}
+          </DetailHead>
+          <dl>
+            {#if selected.ref}<dt>templateRef</dt><dd>{@render where(selected.def, selected.ref)}</dd>
+            {:else if selected.template}<dt>Template</dt><dd>{@render where(selected.def, selected.template)}</dd>{/if}
+            {#if selected.call}<dt>Called at</dt><dd>{@render where(selected.call, 'step')}</dd>{/if}
+            {#if selected.image}<dt>Image</dt><dd class="mono">{selected.image}</dd>{/if}
+            {#if selected.action}<dt>Action</dt><dd>{selected.action}</dd>{/if}
+            {#if selected.depends}<dt>Depends</dt><dd>{selected.depends}</dd>{/if}
+            {#if selected.when}
+              <dt>When</dt>
+              <dd>
+                {@render value(selected.when.value)}
+                {#if selected.when.result}<span class="res {selected.when.result}"> → {selected.when.result}</span>
+                {:else if selected.when.error}<span class="muted"> ({selected.when.error})</span>
+                {:else}<span class="muted"> (known at run time)</span>{/if}
+              </dd>
+            {/if}
+            {#if selected.loop}<dt>Loop</dt><dd>{selected.loop}</dd>{/if}
+            {#if selected.item}<dt>Item</dt><dd>{@render value(selected.item)}</dd>{/if}
+            {#if selected.continueOn}<dt>On failure</dt><dd>{selected.continueOn}</dd>{/if}
+            {#if selected.daemon}<dt>Daemon</dt><dd>keeps running while later steps use it</dd>{/if}
+            {#if selected.outputs?.length}<dt>Outputs</dt><dd class="mono">{selected.outputs.join(', ')}</dd>{/if}
+            {#if selected.error}<dt>Problem</dt><dd class="err">{selected.error}</dd>{/if}
+            {#if selected.note}<dt>Note</dt><dd>{selected.note}</dd>{/if}
+            {#if runChoice}
+              <dt>In the run</dt>
+              <dd>
+                {#if r}
+                  <span class="res {statusOf(r) === 'failed' ? 'false' : statusOf(r) === 'ok' ? 'true' : ''}">{r.phase}</span>{#if tookOf(r)}<span class="muted">{` · ${tookOf(r)}`}</span>{/if}{#if r.exitCode}<span class="muted">{` · exit ${r.exitCode}`}</span>{/if}{#if r.nodes.length > 1}<span class="muted">{` · ${r.nodes.length} nodes (attempts or items)`}</span>{/if}
+                  {#if r.message}<div class="err">{r.message}</div>{/if}
+                {:else}<span class="muted">didn't run</span>{/if}
+              </dd>
+            {/if}
+          </dl>
+          {#if (runChoice && r) || (selected.children?.length && selected.id !== containerId)}
+            <p class="acts">
+              {#if runChoice && r}
+                <Button size="sm" variant="ghost" onclick={() => openLog(selected)}>Open its log <ChevronRight size={12} /></Button>
               {/if}
-              {#if selected.loop}<dt>Loop</dt><dd>{selected.loop}</dd>{/if}
-              {#if selected.item}<dt>Item</dt><dd>{@render value(selected.item)}</dd>{/if}
-              {#if selected.continueOn}<dt>On failure</dt><dd>{selected.continueOn}</dd>{/if}
-              {#if selected.daemon}<dt>Daemon</dt><dd>keeps running while later steps use it</dd>{/if}
-              {#if selected.outputs?.length}<dt>Outputs</dt><dd class="mono">{selected.outputs.join(', ')}</dd>{/if}
-              {#if selected.error}<dt>Problem</dt><dd class="err">{selected.error}</dd>{/if}
-              {#if selected.note}<dt>Note</dt><dd>{selected.note}</dd>{/if}
-              {#if runChoice}
-                {@const r = ran(selected)}
-                <dt>In the run</dt>
-                <dd>
-                  {#if r}
-                    <span class="res {statusOf(r) === 'failed' ? 'false' : statusOf(r) === 'ok' ? 'true' : ''}">{r.phase}</span>{#if tookOf(r)}<span class="muted">{` · ${tookOf(r)}`}</span>{/if}{#if r.exitCode}<span class="muted">{` · exit ${r.exitCode}`}</span>{/if}{#if r.nodes.length > 1}<span class="muted">{` · ${r.nodes.length} nodes (attempts or items)`}</span>{/if}
-                    {#if r.message}<div class="err">{r.message}</div>{/if}
-                  {:else}<span class="muted">didn't run</span>{/if}
-                </dd>
+              {#if selected.children?.length && selected.id !== containerId}
+                <Button size="sm" variant="ghost" onclick={() => openContainer(selected.id)}>
+                  Show its {selected.children.length} {selected.type === 'dag' ? 'tasks' : 'steps'} <ChevronRight size={12} />
+                </Button>
               {/if}
-            </dl>
-            {#if runChoice && ran(selected)}
-              <Button size="sm" variant="ghost" onclick={() => openLog(selected)}>Open its log <ChevronRight size={12} /></Button>
-            {/if}
-            {#if selected.children?.length && selected.id !== containerId}
-              <Button size="sm" variant="ghost" onclick={() => openContainer(selected.id)}>
-                Show its {selected.children.length} {selected.type === 'dag' ? 'tasks' : 'steps'} <ChevronRight size={12} />
-              </Button>
-            {/if}
-
-            {#if selected.inputs.length}
-              <h3>Inputs</h3>
-              <table class="inputs">
-                <tbody>
-                  {#each selected.inputs as v (v.name)}
-                    <tr>
-                      <th scope="row">{v.name}</th>
-                      <td>
-                        {@render value(v)}
-                        <div class="from">
-                          {#if valueStateLabel[v.state]}<span class="state {v.state}">{valueStateLabel[v.state]}</span>{/if}
-                          {v.from ?? ''}
-                        </div>
-                      </td>
-                    </tr>
-                  {/each}
-                </tbody>
-              </table>
-            {/if}
-
-            {#if selected.body?.length}
-              <h3>Template, with these values</h3>
-              <pre class="body">{#each selected.body as p, i (i)}<span class="p {p.kind ?? ''}" title={partTitle(p)}>{p.text}</span>{/each}</pre>
-              <p class="legend">
-                <span class="p resolved">filled in</span>
-                <span class="p runtime">known at run time</span>
-                <span class="p template">render the chart first</span>
-                <span class="p missing">missing</span>
-              </p>
-            {/if}
+            </p>
           {/if}
-        </aside>
+
+          {#if selected.inputs.length}
+            <h3>Inputs</h3>
+            <table class="tbl">
+              <tbody>
+                {#each selected.inputs as v (v.name)}
+                  <tr>
+                    <th scope="row">{v.name}</th>
+                    <td>
+                      {@render value(v)}
+                      <div class="from">
+                        {#if valueStateLabel[v.state]}<span class="state {v.state}">{valueStateLabel[v.state]}</span>{/if}
+                        {v.from ?? ''}
+                      </div>
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          {/if}
+
+          {#if selected.body?.length}
+            <h3>Template, with these values</h3>
+            <pre class="block">{#each selected.body as p, i (i)}<span class="p {p.kind ?? ''}" title={partTitle(p)}>{p.text}</span>{/each}</pre>
+            <p class="legend">
+              <span class="p resolved">filled in</span>
+              <span class="p runtime">known at run time</span>
+              <span class="p template">render the chart first</span>
+              <span class="p missing">missing</span>
+            </p>
+          {/if}
+        {/if}
     {/snippet}
-    <ThreePanes id="lens" side={sidePane} main={result ? mainPane : undefined} detail={result ? detailPane : undefined} />
+    <LensGrid
+      sideLabel="Workflow and parameters"
+      detailLabel="Selected step"
+      foldKey="argo"
+      side={sidePane}
+      main={result ? mainPane : undefined}
+      detail={result ? detailPane : undefined}
+      detailTool={selStatus ? statusTool[selStatus] : selected ? graphTool(typeGroup(selected)) : undefined}
+      detailStatus={!!selStatus}
+    />
   {/if}
 </div>
 
@@ -572,139 +596,20 @@
     height: 100%;
     min-height: 0;
   }
-  .side.solo .app {
-    max-width: 560px;
-  }
   .loading {
     padding: var(--s-4);
     color: var(--fg-2);
   }
-  .side,
-  .detail {
-    min-height: 0;
-    overflow: auto;
-    padding: var(--s-3);
-    background: var(--bg-1);
-  }
-  section {
-    margin-bottom: var(--s-5);
-  }
-  h3 {
-    margin: 0 0 var(--s-2);
-    font-size: var(--fs-xs);
-    font-weight: var(--fw-semibold);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--fg-2);
-  }
-  .detail h3 {
-    margin-top: var(--s-4);
-  }
-  .h3row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .h3row h3 {
-    margin: 0;
-  }
-  .count {
-    margin-left: var(--s-1);
-    color: var(--fg-1);
-  }
-  .note {
-    margin: var(--s-1) 0 0;
-    font-size: var(--fs-xs);
-    color: var(--fg-2);
-  }
-  .note.ok {
-    display: flex;
-    align-items: center;
-    gap: var(--s-1);
-    color: var(--ok);
-    list-style: none;
-  }
   .wf {
-    display: flex;
-    align-items: center;
-    gap: var(--s-2);
-    margin: var(--s-2) 0 0;
+    margin-top: var(--s-2);
   }
   .wfname {
     font-weight: var(--fw-semibold);
     overflow-wrap: anywhere;
   }
-  code,
-  .mono {
-    font-family: var(--font-mono);
-    font-size: var(--fs-xs);
-  }
-  .link {
-    padding: 0;
-    color: var(--accent);
-    background: none;
-    border: none;
-    text-align: left;
-    font-size: inherit;
-    overflow-wrap: anywhere;
-  }
-  .link:hover {
-    text-decoration: underline;
-  }
-  .chipline {
-    display: flex;
+  .pfile {
     align-items: center;
-    gap: var(--s-1);
     margin: var(--s-1) 0;
-  }
-  .chip {
-    padding: 1px var(--s-2);
-    font-size: var(--fs-xs);
-    font-family: var(--font-mono);
-    background: var(--bg-3);
-    border-radius: var(--r-full);
-    overflow-wrap: anywhere;
-  }
-  .params {
-    margin: var(--s-2) 0 0;
-    padding: 0;
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: var(--s-3);
-  }
-  .params li {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .params label {
-    font-size: var(--fs-sm);
-    font-weight: var(--fw-medium);
-  }
-  .prow {
-    display: flex;
-    align-items: center;
-    gap: var(--s-1);
-  }
-  .prow input,
-  .prow select,
-  .trail select {
-    flex: 1;
-    min-width: 0;
-    height: var(--control-h-sm);
-    padding: 0 var(--s-2);
-    font-family: var(--font-mono);
-    font-size: var(--fs-sm);
-    color: var(--fg-0);
-    background: var(--bg-3);
-    border: 1px solid var(--border);
-    border-radius: var(--r-sm);
-  }
-  .from {
-    font-size: var(--fs-xs);
-    color: var(--fg-2);
-    overflow-wrap: anywhere;
   }
   .from.rt {
     color: var(--syn-expr-rt);
@@ -713,26 +618,21 @@
   .miss {
     color: var(--err);
   }
-  .problems {
-    margin: 0;
-    padding: 0;
-  }
   .app {
     display: flex;
     flex-direction: column;
     gap: var(--s-2);
-    padding: var(--s-2);
     margin-bottom: var(--s-2);
-    background: var(--bg-2);
-    border: 1px solid var(--border);
-    border-left: 3px solid var(--brand-argo);
-    border-radius: var(--r-md);
+  }
+  .app.solo {
+    max-width: 560px;
   }
   .apphead {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: var(--s-2);
     padding: 0;
+    font-size: var(--fs-sm);
     text-align: left;
     color: var(--fg-0);
     background: none;
@@ -741,28 +641,14 @@
   .apphead .kind {
     font-size: var(--fs-xs);
     font-weight: var(--fw-semibold);
-    color: var(--brand-argo);
+    color: var(--tool-ink);
   }
   .apphead .name {
     font-weight: var(--fw-semibold);
-  }
-  dl {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 3px var(--s-3);
-    margin: 0;
-    font-size: var(--fs-sm);
-  }
-  dt {
-    color: var(--fg-2);
-    white-space: nowrap;
-  }
-  dd {
-    margin: 0;
-    min-width: 0;
     overflow-wrap: anywhere;
   }
-  dd.err {
+  dd.err,
+  dd .err {
     color: var(--err);
   }
   .inline {
@@ -774,25 +660,13 @@
     border-radius: var(--r-sm);
     white-space: pre-wrap;
   }
-  .main {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-  }
   .trail {
-    display: flex;
-    align-items: center;
-    gap: var(--s-1);
-    flex-wrap: wrap;
-    padding: var(--s-2) var(--s-3);
-    font-size: var(--fs-sm);
+    gap: var(--s-1) var(--s-2);
     color: var(--fg-2);
-    border-bottom: 1px solid var(--border);
   }
   .trail select {
-    flex: 0 0 auto;
-    font-family: var(--font-ui);
+    height: var(--control-h-sm);
+    font-size: var(--fs-sm);
   }
   .crumb {
     padding: 2px var(--s-1);
@@ -809,64 +683,30 @@
     color: var(--fg-0);
     font-weight: var(--fw-semibold);
   }
-  .muted {
-    color: var(--fg-2);
-  }
-  .runbar {
+  .runpick {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: var(--s-2);
-    padding: var(--s-1) 0;
-    font-size: var(--fs-sm);
     color: var(--fg-1);
   }
-  dd .err {
-    color: var(--err);
-  }
-  .runbar select {
-    height: var(--control-h-sm);
+  .runpick select {
     max-width: 360px;
   }
   .graph {
     flex: 1;
     min-height: 0;
   }
-  .detail header {
+  .acts {
     display: flex;
-    align-items: center;
     flex-wrap: wrap;
-    gap: var(--s-2);
-    margin-bottom: var(--s-3);
-  }
-  .dname {
-    font-size: var(--fs-lg);
-    font-weight: var(--fw-semibold);
-    overflow-wrap: anywhere;
+    gap: var(--s-1);
+    margin: var(--s-2) 0 0;
   }
   .res.true {
     color: var(--ok);
   }
   .res.false {
     color: var(--warn);
-  }
-  .inputs {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: var(--fs-sm);
-  }
-  .inputs th {
-    padding: var(--s-1) var(--s-2) var(--s-1) 0;
-    font-weight: var(--fw-medium);
-    text-align: left;
-    vertical-align: top;
-    white-space: nowrap;
-    border-bottom: 1px solid var(--border);
-  }
-  .inputs td {
-    padding: var(--s-1) 0;
-    border-bottom: 1px solid var(--border);
-    overflow-wrap: anywhere;
   }
   .val {
     font-family: var(--font-mono);
@@ -890,19 +730,6 @@
   .state.template {
     color: var(--syn-expr-tpl);
     background: var(--syn-expr-tpl-bg);
-  }
-  .body {
-    margin: 0;
-    padding: var(--s-2);
-    max-height: 60vh;
-    overflow: auto;
-    font-family: var(--font-mono);
-    font-size: var(--fs-xs);
-    line-height: var(--lh-code);
-    background: var(--bg-2);
-    border: 1px solid var(--border);
-    border-radius: var(--r-md);
-    white-space: pre;
   }
   .p.resolved {
     color: var(--syn-string);

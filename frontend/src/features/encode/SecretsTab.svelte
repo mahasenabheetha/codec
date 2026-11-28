@@ -8,6 +8,7 @@
   import IconButton from '../../lib/components/IconButton.svelte'
   import SegmentedControl from '../../lib/components/SegmentedControl.svelte'
   import Select from '../../lib/components/Select.svelte'
+  import Chip from '../../lib/components/Chip.svelte'
   import Toggle from '../../lib/components/Toggle.svelte'
   import { commitSHAs, secrets, type SecretOptions, type SHAForm } from '../../lib/api/encode'
   import type { ToolDef } from '../../lib/tools'
@@ -90,6 +91,7 @@
           <span class="label">Kind</span>
           <SegmentedControl
             label="Kind"
+            soft
             bind:value={kind}
             options={[
               { value: 'secret', label: 'Secret' },
@@ -102,6 +104,7 @@
             <span class="label">Length</span>
             <SegmentedControl
               label="Commit SHA length"
+              soft
               bind:value={shaForm}
               options={[
                 { value: 'sha1', label: 'Full · 40', title: 'A full commit id (SHA-1), what almost every repository uses' },
@@ -137,10 +140,10 @@
             <div class="row top">
               <span class="label">Characters</span>
               <div class="sets">
-                <Toggle label="a–z" bind:checked={opts.lower} />
-                <Toggle label="A–Z" bind:checked={opts.upper} />
-                <Toggle label="0–9" bind:checked={opts.digits} />
-                <Toggle label="Symbols" bind:checked={opts.symbols} title="!#$%&()*+,-./:;<=>?@[]^_{'{'}|{'}'}~ — no quotes, backslash, backtick or space" />
+                <Chip pressed={opts.lower} onclick={() => (opts.lower = !opts.lower)}>a–z</Chip>
+                <Chip pressed={opts.upper} onclick={() => (opts.upper = !opts.upper)}>A–Z</Chip>
+                <Chip pressed={opts.digits} onclick={() => (opts.digits = !opts.digits)}>0–9</Chip>
+                <Chip pressed={opts.symbols} onclick={() => (opts.symbols = !opts.symbols)} title="!#$%&()*+,-./:;<=>?@[]^_{'{'}|{'}'}~ — no quotes, backslash, backtick or space">Symbols</Chip>
                 <Toggle label="No look-alikes" bind:checked={opts.noAmbiguous} title="Leave out I l 1 O 0 o" />
               </div>
             </div>
@@ -246,7 +249,8 @@
   .sets {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--s-2) var(--s-4);
+    align-items: center;
+    gap: var(--s-1);
   }
   .hint {
     font-size: var(--fs-sm);

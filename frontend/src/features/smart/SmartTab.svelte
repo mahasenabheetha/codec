@@ -1,13 +1,16 @@
 <script lang="ts">
   import Sparkles from '@lucide/svelte/icons/sparkles'
-  import Play from '@lucide/svelte/icons/play'
+  import WandSparkles from '@lucide/svelte/icons/wand-sparkles'
+  import Dices from '@lucide/svelte/icons/dices'
   import ArrowRight from '@lucide/svelte/icons/arrow-right'
+  import Lock from '@lucide/svelte/icons/lock'
+  import Eraser from '@lucide/svelte/icons/eraser'
   import type CodeView from '../../lib/components/CodeView.svelte'
-  import Badge from '../../lib/components/Badge.svelte'
   import Button from '../../lib/components/Button.svelte'
+  import Tile from '../../lib/components/Tile.svelte'
   import type { Kind, TransformResponse } from '../../lib/api/transform'
   import { handoff } from '../../lib/stores/handoff.svelte'
-  import { toolById } from '../../lib/tools'
+  import { hueVar, toolById } from '../../lib/tools'
   import { copyText } from '../../lib/utils/clipboard'
   import { formatShortcut } from '../../lib/utils/platform'
   import ToolLayout from '../shared/ToolLayout.svelte'
@@ -28,29 +31,37 @@
   const session = untrack(() => tab.session) // a tab component lives with one tab (keyed)
   let editor = $state<CodeView>()
 
-  // What auto-detect did, in words, for each kind the engine reports.
-  const detectedLabel: Record<Kind, string> = {
-    json: 'JSON → encoded to base64',
-    base64: 'base64 → decoded',
-    jwt: 'JWT → decoded',
-    ansible: 'Ansible log → analysed',
-    epoch: 'Epoch timestamp → read',
-    url: 'URL-encoded → decoded',
-    cron: 'Cron expression → explained',
-    log: 'Log → summarised',
-    cidr: 'CIDR range → described',
-    ip: 'IP address → converted',
-    curl: 'curl command → fetch',
-    csv: 'CSV → read as a table',
-    tsv: 'TSV → read as a table',
-    jsonc: 'JSONC → written as JSON',
-    json5: 'JSON5 → written as JSON',
-    uuid: 'UUID → read',
-    ulid: 'ULID → read',
-    colour: 'Hex colour → described',
-    command: 'Command → explained',
-    unknown: 'unrecognised',
+  // What auto-detect read, what it did, and the tool that kind belongs
+  // to (its icon and colour), for each kind the engine reports.
+  const detected: Record<Kind, [what: string, did: string, tool: string]> = {
+    json: ['JSON', 'encoded to base64', 'json'],
+    base64: ['Base64', 'decoded', 'base64'],
+    jwt: ['JWT', 'decoded', 'jwt'],
+    ansible: ['Ansible log', 'analysed', 'ansible'],
+    epoch: ['Epoch timestamp', 'read', 'time'],
+    url: ['URL-encoded', 'decoded', 'encode'],
+    cron: ['Cron expression', 'explained', 'time'],
+    log: ['Log', 'summarised', 'logs'],
+    cidr: ['CIDR range', 'described', 'network'],
+    ip: ['IP address', 'converted', 'network'],
+    curl: ['curl command', 'read as a fetch', 'network'],
+    csv: ['CSV', 'read as a table', 'text'],
+    tsv: ['TSV', 'read as a table', 'text'],
+    jsonc: ['JSONC', 'written as JSON', 'json'],
+    json5: ['JSON5', 'written as JSON', 'json'],
+    uuid: ['UUID', 'read', 'encode'],
+    ulid: ['ULID', 'read', 'encode'],
+    colour: ['Hex colour', 'described', 'colour'],
+    command: ['Command', 'explained', 'commands'],
+    unknown: ['Not recognised', 'shown as it is', 'smart'],
   }
+  const read = $derived.by(() => {
+    const r = session.result
+    if (!r) return null
+    const [what, did, id] = detected[r.kind]
+    const t = toolById(r.utility?.tool ?? id) ?? tool
+    return { what, did, icon: t.icon, hue: hueVar(t.hue) }
+  })
   // Where the full tool for a Utilities kind lives.
   const openLabel: Record<string, string> = {
     timestamp: 'Open in Timestamp',
@@ -109,7 +120,32 @@
 <ToolLayout {tool}>
   {#snippet tabs()}{@render strip()}{/snippet}
   {#snippet actions()}
-    <Button variant="primary" icon={Play} tone="run" onclick={run} title={formatShortcut('Mod+Enter')}>Transform</Button>
+    <Button variant="ghost" icon={Dices} tone="run" onclick={sample}>Try a sample</Button>
+    <Button variant="primary" icon={WandSparkles} tone="run" onclick={run} title={formatShortcut('Mod+Enter')}>Transform</Button>
+  {/snippet}
+  {#snippet band()}
+    <div class="detected">
+      <span class="cap">Detected</span>
+      {#if read}
+        <div class="read hued" style:--tool={read.hue}>
+          <Tile icon={read.icon} size="sm" solid />
+          <span class="what">{read.what}</span>
+          <span class="did"><ArrowRight size={12} /> {read.did}</span>
+        </div>
+        {#if session.result?.utility}
+          <Button size="sm" tone="open" icon={ArrowRight} onclick={openUtility}>{openLabel[session.result.utility.tab]}</Button>
+        {/if}
+      {:else}
+        <span class="none">{session.busy ? 'Reading…' : 'Paste anything: what codec reads it as shows here'}</span>
+      {/if}
+    </div>
+    {#if secrets}
+      <div class="secrets">
+        <Lock size={14} />
+        <span><strong>It has {secrets === 1 ? 'a secret' : `${secrets} secrets`}:</strong> take {secrets === 1 ? 'it' : 'them'} out before you share it.</span>
+        <Button size="sm" icon={Eraser} tone="clear" onclick={openSanitize}>Sanitize a copy</Button>
+      </div>
+    {/if}
   {/snippet}
   {#snippet input()}
     <InputPane
@@ -130,17 +166,7 @@
       onsample={sample}
       onswap={swap}
       view={session.result?.jwt || session.result?.task ? rich : undefined}
-    >
-      {#snippet badges()}
-        {#if session.result}<Badge tone="accent" icon={Sparkles}>{detectedLabel[session.result.kind]}</Badge>{/if}
-        {#if secrets}
-          <button type="button" class="open warn" onclick={openSanitize} title="It has secrets: take them out before you share it">{secrets} {secrets === 1 ? 'secret' : 'secrets'} · Sanitize <ArrowRight size={12} /></button>
-        {/if}
-        {#if session.result?.utility}
-          <button type="button" class="open" onclick={openUtility}>{openLabel[session.result.utility.tab]} <ArrowRight size={12} /></button>
-        {/if}
-      {/snippet}
-    </OutputPane>
+    />
   {/snippet}
 </ToolLayout>
 
@@ -153,25 +179,65 @@
 {/snippet}
 
 <style>
-  .open {
+  .detected {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--s-3);
+    min-height: calc(var(--control-h) + var(--s-3));
+  }
+  .cap {
+    font-size: var(--fs-xs);
+    font-weight: var(--fw-semibold);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--fg-2);
+  }
+  .read {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    padding: var(--s-2) var(--s-3) var(--s-2) var(--s-2);
+    background: var(--tool-accent-soft);
+    border: 1px solid var(--tool-line);
+    border-radius: var(--r-lg);
+  }
+  .what {
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-semibold);
+    color: var(--fg-0);
+  }
+  .did {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    height: 22px;
-    padding: 0 var(--s-2);
-    font-size: var(--fs-xs);
-    font-weight: var(--fw-medium);
-    color: var(--accent);
-    background: transparent;
-    border: 1px solid var(--accent);
-    border-radius: var(--r-full);
+    gap: var(--s-1);
+    font-size: var(--fs-sm);
+    color: var(--fg-1);
   }
-  .open.warn {
+  .none {
+    font-size: var(--fs-sm);
+    color: var(--fg-2);
+  }
+  .secrets {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--s-2) var(--s-3);
+    margin-top: var(--s-3);
+    padding: var(--s-2) var(--s-2) var(--s-2) var(--s-3);
+    font-size: var(--fs-sm);
+    color: var(--fg-0);
+    background: var(--warn-soft);
+    border-radius: var(--r-md);
+  }
+  .secrets > :global(svg) {
     color: var(--warn);
-    border-color: var(--warn);
   }
-  .open:hover {
-    color: var(--accent-fg);
-    background: var(--accent);
+  .secrets > span {
+    flex: 1;
+    min-width: 0;
+  }
+  .secrets strong {
+    font-weight: var(--fw-semibold);
   }
 </style>

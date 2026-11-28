@@ -8,10 +8,12 @@
   import Play from '@lucide/svelte/icons/play'
   import UserLock from '@lucide/svelte/icons/user-lock'
   import Button from '../../lib/components/Button.svelte'
+  import Card from '../../lib/components/Card.svelte'
   import EmptyState from '../../lib/components/EmptyState.svelte'
   import IconButton from '../../lib/components/IconButton.svelte'
   import SegmentedControl from '../../lib/components/SegmentedControl.svelte'
   import Select from '../../lib/components/Select.svelte'
+  import Tile from '../../lib/components/Tile.svelte'
   import { htpasswd, htpasswdCheck, secrets } from '../../lib/api/encode'
   import { toast } from '../../lib/stores/toast.svelte'
   import type { ToolDef } from '../../lib/tools'
@@ -87,15 +89,6 @@
 <ToolLayout {tool}>
   {#snippet controls()}
     <ToolTabs {tool} />
-    <span class="divider" aria-hidden="true"></span>
-    <SegmentedControl
-      label="Mode"
-      bind:value={mode}
-      options={[
-        { value: 'make', label: 'Make' },
-        { value: 'check', label: 'Check' },
-      ]}
-    />
   {/snippet}
   {#snippet actions()}
     <Button variant="primary" icon={Play} tone="run" onclick={run} disabled={!ready || job.busy} title={formatShortcut('Mod+Enter')}>
@@ -104,6 +97,17 @@
   {/snippet}
   {#snippet body()}
     <Pane title={making ? 'Credentials' : 'Line to check'} grow={false}>
+      {#snippet actions()}
+        <SegmentedControl
+          label="Mode"
+          soft
+          bind:value={mode}
+          options={[
+            { value: 'make', label: 'Make' },
+            { value: 'check', label: 'Check' },
+          ]}
+        />
+      {/snippet}
       <div class="form">
         {#if making}
           <label class="field">
@@ -161,12 +165,13 @@
           <p>and annotate the Ingress with <code>nginx.ingress.kubernetes.io/auth-type: basic</code> and <code>nginx.ingress.kubernetes.io/auth-secret: basic-auth</code>. Traefik's BasicAuth middleware takes the same line.</p>
         </div>
       {:else if !making && checked.result}
-        <div class="verdict" class:ok={checked.result.match}>
-          {#if checked.result.match}
-            <CircleCheck size={28} /><span>The password matches this line.</span>
-          {:else}
-            <CircleX size={28} /><span>The password does not match this line.</span>
-          {/if}
+        <div class="verdict">
+          <Card hue status={checked.result.match ? 'ok' : 'err'}>
+            <div class="said">
+              <Tile icon={checked.result.match ? CircleCheck : CircleX} size="lg" solid status={checked.result.match ? 'ok' : 'err'} />
+              <span>{checked.result.match ? 'The password matches this line.' : 'The password does not match this line.'}</span>
+            </div>
+          </Card>
         </div>
       {:else if !job.error}
         <EmptyState
@@ -180,11 +185,6 @@
 </ToolLayout>
 
 <style>
-  .divider {
-    width: 1px;
-    height: 20px;
-    background: var(--border);
-  }
   /* Full width in one column: the fields sit in a row and wrap. */
   .form {
     padding: var(--s-4);
@@ -223,7 +223,7 @@
     color: var(--fg-0);
     background: var(--bg-0);
     border: 1px solid var(--border-strong);
-    border-radius: var(--r-sm);
+    border-radius: var(--r-md);
   }
   input:focus {
     outline: none;
@@ -279,14 +279,14 @@
     color: var(--fg-0);
   }
   .verdict {
-    margin: var(--s-6) auto;
+    padding: var(--s-4);
+  }
+  .said {
     display: flex;
     align-items: center;
     gap: var(--s-3);
     font-size: var(--fs-lg);
-    color: var(--err);
-  }
-  .verdict.ok {
-    color: var(--ok);
+    font-weight: var(--fw-semibold);
+    color: var(--fg-0);
   }
 </style>

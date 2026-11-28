@@ -9,28 +9,39 @@
   import Rows2 from '@lucide/svelte/icons/rows-2'
   import { hueVar, type ToolDef } from '../../lib/tools'
   import IconButton from '../../lib/components/IconButton.svelte'
+  import PanelHeader from '../../lib/components/PanelHeader.svelte'
   import SegmentedControl from '../../lib/components/SegmentedControl.svelte'
   import SplitPane from '../../lib/components/SplitPane.svelte'
   import { narrow } from '../../lib/stores/narrow.svelte'
   import { paneLayout } from './panes.svelte'
 
-  // Standard tool page: title + toolbar, then input and output panes,
-  // resizable, side by side or one over the other (the button at the
-  // end of the toolbar; remembered per tool), or one column (body) for
-  // tools whose input is a line or a small form. In a narrow window the
-  // panes stack and the controls take a second row with the choice.
+  // Standard tool page: the view's header (its tile, name, choices and
+  // actions), then input and output panes, resizable, side by side or
+  // one over the other (the button at the end of the header; remembered
+  // per tool), or one column (body) for tools whose input is a line or a
+  // small form. In a narrow window the panes stack and the controls take
+  // a row of their own under the header, with the choice.
   interface Props {
     tool: ToolDef
+    /** Under the name: what the tool does, or what is open in it. */
+    meta?: Snippet
     controls?: Snippet
     actions?: Snippet
     input?: Snippet
     output?: Snippet
     body?: Snippet
-    /** Work tabs (decision 97): the strip, between the toolbar and the panes. */
+    /** Work tabs (decision 97): the strip, between the header and the panes. */
     tabs?: Snippet
+    /** A strip of options edge to edge under the tabs, when the header
+     *  has no room for them. */
+    bar?: Snippet
+    /** What the tool read, at a glance, on the tool's wash, over the panes. */
+    band?: Snippet
+    /** The body edge to edge, for a tool that draws strips of its own. */
+    flush?: boolean
   }
 
-  let { tool, controls, actions, input, output, body, tabs: own }: Props = $props()
+  let { tool, meta, controls, actions: own_actions, input, output, body, tabs: own, bar, band, flush = false }: Props = $props()
   // A tool whose sub-tabs sit inside work tabs (JSON & YAML) gives the
   // strip through context, so every sub-tab's page shows it.
   const tabs = $derived(own ?? getContext<Snippet | undefined>(workTabsStripKey))
@@ -47,48 +58,52 @@
   const choose = (s: boolean) => paneLayout.set(tool.id, s === autoStacked ? 'auto' : s ? 'column' : 'row')
 </script>
 
+{#snippet actions()}
+  {#if own_actions}{@render own_actions()}{/if}
+  {#if split && !narrow.current}
+    <IconButton
+      icon={stacked ? Columns2 : Rows2}
+      label={stacked ? 'Input beside output' : 'Input over output'}
+      box
+      onclick={() => choose(!stacked)}
+    />
+  {/if}
+{/snippet}
+
 <div class="tool hued" style:--tool={hueVar(tool.hue)}>
-  <header class="toolbar">
-    <div class="title">
-      <span class="icon"><tool.icon size={16} /></span>
-      <h1>{tool.title}</h1>
+  <PanelHeader
+    icon={tool.icon}
+    title={tool.title}
+    {meta}
+    controls={controls && !narrow.current ? controls : undefined}
+    actions={own_actions || (split && !narrow.current) ? actions : undefined}
+  />
+  {#if narrow.current && (controls || split)}
+    <div class="second">
+      {#if controls}<div class="controls">{@render controls()}</div>{/if}
+      {#if split}
+        <span class="layout">
+          <SegmentedControl
+            soft
+            label="Layout"
+            value={stacked ? 'column' : 'row'}
+            options={[
+              { value: 'row', label: 'Beside', icon: Columns2, title: 'Input beside output' },
+              { value: 'column', label: 'Stacked', icon: Rows2, title: 'Input over output' },
+            ]}
+            onchange={(v) => choose(v === 'column')}
+          />
+        </span>
+      {/if}
     </div>
-    {#if controls && !narrow.current}<div class="controls">{@render controls()}</div>{/if}
-    <div class="spacer"></div>
-    {#if actions}<div class="actions">{@render actions()}</div>{/if}
-    {#if split && !narrow.current}
-      <IconButton
-        icon={stacked ? Columns2 : Rows2}
-        label={stacked ? 'Input beside output' : 'Input over output'}
-        size="sm"
-        onclick={() => choose(!stacked)}
-      />
-    {/if}
-    {#if narrow.current && (controls || split)}
-      <div class="second">
-        {#if controls}<div class="controls">{@render controls()}</div>{/if}
-        {#if split}
-          <span class="layout">
-            <SegmentedControl
-              soft
-              label="Layout"
-              value={stacked ? 'column' : 'row'}
-              options={[
-                { value: 'row', label: 'Beside', icon: Columns2, title: 'Input beside output' },
-                { value: 'column', label: 'Stacked', icon: Rows2, title: 'Input over output' },
-              ]}
-              onchange={(v) => choose(v === 'column')}
-            />
-          </span>
-        {/if}
-      </div>
-    {/if}
-  </header>
-  {#if tabs}{@render tabs()}{/if}
+  {/if}
+  {#if tabs}<div class="tabs">{@render tabs()}</div>{/if}
+  {#if bar}<div class="bar">{@render bar()}</div>{/if}
+  {#if band}<div class="band">{@render band()}</div>{/if}
   {#if body}
-    <div class="body single">{@render body()}</div>
+    <div class="body single" class:flush>{@render body()}</div>
   {:else if input && output}
-    <div class="body" bind:clientWidth={width}>
+    <div class="body" class:flush bind:clientWidth={width}>
       <SplitPane id={tool.id} direction={stacked ? 'column' : 'row'} first={input} second={output} />
     </div>
   {/if}
@@ -99,61 +114,59 @@
     height: 100%;
     display: flex;
     flex-direction: column;
-    padding: var(--s-3) var(--s-4) var(--s-4);
-    gap: var(--s-3);
   }
-  .toolbar {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--s-3) var(--s-4);
-    min-height: var(--control-h);
-  }
-  .title {
-    display: flex;
-    align-items: center;
-    gap: var(--s-2);
-  }
-  .icon {
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    color: var(--tool-accent);
-    background: var(--tool-accent-soft);
-    border-radius: var(--r-md);
-  }
-  h1 {
-    font-size: var(--fs-xl);
-    font-weight: var(--fw-semibold);
-    letter-spacing: -0.01em;
-  }
-  .controls,
-  .actions {
+  .controls {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: var(--s-2);
   }
-  .spacer {
-    flex: 1;
-  }
-  /* Narrow: the title and actions on top, the controls and the layout
-     choice on a row of their own. */
+  /* Narrow: the controls and the layout choice on a row of their own,
+     under the header. */
   .second {
-    flex: 1 0 100%;
+    flex: none;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: var(--s-2) var(--s-4);
     min-width: 0;
+    padding: var(--s-2) var(--s-4);
+    background: var(--bg-1);
+    border-bottom: 1px solid var(--border);
   }
   .layout {
     margin-left: auto;
   }
+  /* The work tabs edge to edge, the current one raised from the strip. */
+  .tabs {
+    flex: none;
+    padding: var(--s-1) var(--s-4) 0;
+    background: var(--bg-1);
+    box-shadow: inset 0 -1px 0 var(--border);
+  }
+  .bar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--s-2);
+    min-width: 0;
+    padding: var(--s-2) var(--s-4);
+    background: var(--bg-1);
+    border-bottom: 1px solid var(--border);
+  }
+  .band {
+    flex: none;
+    min-width: 0;
+    container-type: inline-size;
+    padding: var(--s-3) var(--s-4);
+    background: var(--tool-wash);
+    border-bottom: 1px solid var(--border);
+  }
   .body {
     flex: 1;
     min-height: 0;
+    padding: var(--s-3) var(--s-4) var(--s-4);
   }
   /* One column: the page scrolls; content keeps a readable width. */
   .body.single {
@@ -161,5 +174,9 @@
     display: flex;
     flex-direction: column;
     gap: var(--s-3);
+  }
+  .body.flush {
+    padding: 0;
+    overflow: hidden;
   }
 </style>

@@ -4,17 +4,21 @@
   import Copy from '@lucide/svelte/icons/copy'
   import Eye from '@lucide/svelte/icons/eye'
   import EyeOff from '@lucide/svelte/icons/eye-off'
-  import CircleCheck from '@lucide/svelte/icons/circle-check'
+  import Check from '@lucide/svelte/icons/check'
   import FingerprintPattern from '@lucide/svelte/icons/fingerprint-pattern'
+  import Hash from '@lucide/svelte/icons/hash'
+  import KeyRound from '@lucide/svelte/icons/key-round'
   import type CodeView from '../../lib/components/CodeView.svelte'
   import Badge from '../../lib/components/Badge.svelte'
   import Button from '../../lib/components/Button.svelte'
+  import Card from '../../lib/components/Card.svelte'
   import EmptyState from '../../lib/components/EmptyState.svelte'
   import IconButton from '../../lib/components/IconButton.svelte'
   import SegmentedControl from '../../lib/components/SegmentedControl.svelte'
+  import Tile from '../../lib/components/Tile.svelte'
   import Toggle from '../../lib/components/Toggle.svelte'
   import { hash, type Digest } from '../../lib/api/encode'
-  import type { ToolDef } from '../../lib/tools'
+  import { hueVar, type Hue, type ToolDef } from '../../lib/tools'
   import { copyText } from '../../lib/utils/clipboard'
   import ToolLayout from '../shared/ToolLayout.svelte'
   import ToolTabs from '../shared/ToolTabs.svelte'
@@ -60,8 +64,18 @@
   const matched = $derived(digests.find(matchOf))
   const prefix = $derived(job.result?.hmac ? 'HMAC-' : '')
 
+  const algHue: Record<string, Hue> = { 'SHA-256': 'violet', 'SHA-384': 'orchid', 'SHA-512': 'indigo', 'SHA-1': 'peach', MD5: 'pink' }
+  const hues: Hue[] = ['indigo', 'violet', 'orchid', 'pink', 'peach', 'lime', 'teal', 'cyan']
+  const print = $derived.by(() => {
+    const d = digests[0]
+    if (!d) return null
+    const bytes = Array.from({ length: d.hex.length / 2 }, (_, i) => parseInt(d.hex.slice(i * 2, i * 2 + 2), 16))
+    return { algorithm: d.algorithm, bytes }
+  })
+
   const run = () => job.run(call())
   const copy = () => digests[0] && copyText(value(digests[0]), prefix + digests[0].algorithm)
+  const copyAll = () => copyText(digests.map((d) => `${prefix}${d.algorithm}  ${value(d)}`).join('\n'), 'All digests')
   function clear() {
     job.clear()
     editor?.focus()
@@ -84,60 +98,93 @@
 <ToolLayout {tool}>
   {#snippet controls()}
     <ToolTabs {tool} />
-    <span class="divider" aria-hidden="true"></span>
-    <Toggle label="HMAC" bind:checked={hmac} title="Keyed hashes (HMAC) instead of plain digests" />
-    {#if hmac}
-      <span class="key">
-        <input
-          type={showKey ? 'text' : 'password'}
-          bind:value={key}
-          placeholder="Key"
-          aria-label="HMAC key"
-          autocomplete="off"
-          spellcheck="false"
-        />
-        <IconButton icon={showKey ? EyeOff : Eye} label={showKey ? 'Hide key' : 'Show key'} size="sm" onclick={() => (showKey = !showKey)} />
-      </span>
-    {/if}
   {/snippet}
   {#snippet input()}
-    <InputPane session={job} bind:editor onclear={clear} placeholder="Text to hash — exactly as typed, spaces and line breaks included" onpaste={run} />
+    <InputPane session={job} bind:editor onclear={clear} placeholder="Text to hash — exactly as typed, spaces and line breaks included" onpaste={run}>
+      {#snippet footer()}
+        <div class="opt">
+          <span class="lbl">Written as</span>
+          <SegmentedControl
+            label="Format"
+            soft
+            bind:value={format}
+            options={[
+              { value: 'hex', label: 'Hex' },
+              { value: 'base64', label: 'Base64' },
+            ]}
+          />
+        </div>
+        <Card>
+          <div class="hmac">
+          <div class="opt">
+            <Toggle label="HMAC" bind:checked={hmac} title="Keyed hashes (HMAC) instead of plain digests" />
+            <span class="dim">keyed hash</span>
+          </div>
+          {#if hmac}
+            <label class="field">
+              <span class="lbl">Key</span>
+              <span class="box">
+                <KeyRound size={14} aria-hidden="true" />
+                <input type={showKey ? 'text' : 'password'} bind:value={key} placeholder="Key" autocomplete="off" spellcheck="false" />
+                <IconButton icon={showKey ? EyeOff : Eye} label={showKey ? 'Hide key' : 'Show key'} size="sm" onclick={() => (showKey = !showKey)} />
+              </span>
+            </label>
+          {/if}
+          </div>
+        </Card>
+        <label class="field">
+          <span class="lbl">Expected</span>
+          <span class="box" class:ok={!!matched} class:warn={!!want && !!job.result && !matched}>
+            <input bind:value={expected} placeholder="Paste a digest to compare (hex or base64)" spellcheck="false" autocomplete="off" />
+            {#if matched}<Badge tone="ok" icon={Check}>Matches {prefix}{matched.algorithm}</Badge>
+            {:else if want && job.result}<Badge tone="warn">No match</Badge>{/if}
+          </span>
+        </label>
+      {/snippet}
+    </InputPane>
   {/snippet}
   {#snippet output()}
     <Pane title={job.result?.hmac ? 'HMAC' : 'Digests'}>
+      {#snippet meta()}{#if digests.length}<Badge>{digests.length} algorithms</Badge>{/if}{/snippet}
       {#snippet actions()}
-        <SegmentedControl
-          label="Format"
-          bind:value={format}
-          options={[
-            { value: 'hex', label: 'Hex' },
-            { value: 'base64', label: 'Base64' },
-          ]}
-        />
+        <Button size="sm" icon={Copy} tone="copy" disabled={!digests.length} onclick={copyAll}>Copy all</Button>
       {/snippet}
       {#if job.error}
         <ErrorBanner error={job.error} />
       {/if}
       {#if job.result}
         <div class="list">
-          <label class="expected">
-            <span>Expected</span>
-            <input bind:value={expected} placeholder="Paste a digest to compare (hex or base64)" spellcheck="false" autocomplete="off" />
-          </label>
           {#each digests as d (d.algorithm)}
             {@const hit = matchOf(d)}
-            <div class="row" class:hit>
+            <div class="row hued" class:hit style:--tool={hueVar(algHue[d.algorithm] ?? 'teal')}>
               <div class="name">
-                {prefix}{d.algorithm}
-                {#if d.weak}<Badge tone="warn">checksums only</Badge>{/if}
-                {#if hit}<span class="match"><CircleCheck size={14} /> matches</span>{/if}
+                <Tile icon={Hash} size="sm" solid status={hit ? 'ok' : undefined} />
+                <span>{prefix}{d.algorithm}</span>
               </div>
-              <code>{value(d)}</code>
+              <div class="val">
+                <code>{value(d)}</code>
+                <span class="bits">
+                  {d.hex.length * 4} bits · {value(d).length} {format === 'hex' ? 'hex' : 'base64'} characters{#if d.weak}&nbsp;· not for security, fine for checksums{/if}
+                </span>
+              </div>
               <IconButton icon={Copy} tone="copy" label="Copy {prefix}{d.algorithm}" size="sm" onclick={() => copyText(value(d), prefix + d.algorithm)} />
             </div>
           {/each}
-          {#if want && !matched}
-            <p class="nomatch">No digest above matches the expected value.</p>
+          {#if print}
+            <div class="print">
+              <div class="cells" role="img" aria-label="Fingerprint of the {prefix}{print.algorithm} value">
+                {#each print.bytes as b, i (i)}
+                  <span class="hued" style:--tool={hueVar(hues[b % 8])} style:--mix="{40 + Math.round((b / 255) * 60)}%"></span>
+                {/each}
+              </div>
+              <div class="about">
+                <span class="title">Fingerprint</span>
+                <span class="dim">The {print.bytes.length} bytes of {prefix}{print.algorithm} as colours. If two pictures differ, the digests differ; to check a match, paste the expected digest into Expected.</span>
+                <div class="strip" aria-hidden="true">
+                  {#each print.bytes as b, i (i)}<span class="hued" style:--tool={hueVar(hues[(b >> 3) % 8])}></span>{/each}
+                </div>
+              </div>
+            </div>
           {/if}
         </div>
       {:else if !job.error}
@@ -154,68 +201,81 @@
 </ToolLayout>
 
 <style>
-  .divider {
-    width: 1px;
-    height: 20px;
-    background: var(--border);
-  }
-  .key {
-    display: inline-flex;
+  .opt {
+    display: flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--s-3);
+  }
+  .lbl {
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-medium);
+    color: var(--fg-1);
+  }
+  .dim {
+    font-size: var(--fs-xs);
+    color: var(--fg-2);
+  }
+  .hmac {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-2);
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-1);
+  }
+  .box {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    height: var(--control-h);
+    padding: 0 var(--s-1) 0 var(--s-2);
+    color: var(--fg-2);
+    background: var(--bg-0);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-md);
+  }
+  .box:focus-within {
+    border-color: var(--accent);
+  }
+  .box.ok {
+    border-color: var(--ok);
+  }
+  .box.warn {
+    border-color: var(--warn);
   }
   input {
-    height: var(--control-h);
-    padding: 0 var(--s-2);
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
     font-family: var(--font-mono);
     font-size: var(--fs-sm);
     color: var(--fg-0);
-    background: var(--bg-0);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--r-sm);
+    background: none;
+    border: none;
   }
   input:focus {
     outline: none;
-    border-color: var(--accent);
-  }
-  .key input {
-    width: 200px;
   }
   .list {
     flex: 1;
     min-height: 0;
     overflow: auto;
-    padding: var(--s-3);
     display: flex;
     flex-direction: column;
-    gap: var(--s-2);
-  }
-  .expected {
-    display: flex;
-    align-items: center;
-    gap: var(--s-2);
-    margin-bottom: var(--s-1);
-    font-size: var(--fs-sm);
-    color: var(--fg-1);
-  }
-  .expected input {
-    flex: 1;
-    min-width: 0;
   }
   .row {
     display: grid;
-    /* As wide as the digest, so Copy sits right after it. */
-    grid-template-columns: minmax(0, max-content) auto;
+    grid-template-columns: 120px minmax(0, max-content) auto;
     justify-content: start;
-    align-items: center;
-    gap: var(--s-1) var(--s-2);
-    padding: var(--s-2) var(--s-2) var(--s-2) var(--s-3);
-    background: var(--bg-1);
-    border: 1px solid var(--border);
-    border-radius: var(--r-md);
+    align-items: start;
+    gap: var(--s-3);
+    padding: var(--s-3) var(--s-4);
+    border-bottom: 1px solid var(--border);
   }
   .row.hit {
-    border-color: var(--ok);
     background: var(--ok-soft);
   }
   .name {
@@ -224,28 +284,71 @@
     gap: var(--s-2);
     font-size: var(--fs-sm);
     font-weight: var(--fw-semibold);
-    color: var(--fg-1);
+    color: var(--fg-0);
+  }
+  .val {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-1);
+    min-width: 0;
   }
   code {
-    grid-column: 1;
-    font-size: var(--fs-sm);
+    font-size: var(--fs-md);
+    line-height: var(--lh-code);
     color: var(--fg-0);
     overflow-wrap: anywhere;
     user-select: all;
   }
-  .row :global(button) {
-    grid-column: 2;
-    grid-row: 1 / span 2;
+  .bits {
+    font-size: var(--fs-xs);
+    color: var(--fg-2);
   }
-  .match {
-    display: inline-flex;
+  /* The first digest's bytes as colours: a picture to compare at a glance. */
+  .print {
+    display: flex;
     align-items: center;
-    gap: 4px;
-    color: var(--ok);
-    font-weight: var(--fw-medium);
+    gap: var(--s-5);
+    padding: var(--s-4);
   }
-  .nomatch {
+  .cells {
+    flex: none;
+    display: grid;
+    grid-template-columns: repeat(8, 18px);
+    gap: 3px;
+    padding: var(--s-2);
+    background: var(--bg-1);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+  }
+  .cells span {
+    height: 18px;
+    border-radius: var(--r-sm);
+    background: color-mix(in srgb, var(--tool-accent) var(--mix), var(--bg-2));
+  }
+  .about {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-1);
+  }
+  .title {
+    font-size: var(--fs-md);
+    font-weight: var(--fw-semibold);
+    color: var(--fg-0);
+  }
+  .about .dim {
     font-size: var(--fs-sm);
-    color: var(--warn);
+  }
+  .strip {
+    display: flex;
+    height: 10px;
+    margin-top: var(--s-1);
+    border-radius: var(--r-full);
+    overflow: hidden;
+  }
+  .strip span {
+    flex: 1;
+    background: var(--tool-accent);
   }
 </style>

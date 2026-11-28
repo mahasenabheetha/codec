@@ -5,6 +5,7 @@
   import Copy from '@lucide/svelte/icons/copy'
   import X from '@lucide/svelte/icons/x'
   import Badge from '../../lib/components/Badge.svelte'
+  import Tile from '../../lib/components/Tile.svelte'
   import Button from '../../lib/components/Button.svelte'
   import EmptyState from '../../lib/components/EmptyState.svelte'
   import IconButton from '../../lib/components/IconButton.svelte'
@@ -57,8 +58,8 @@
     <LineInput bind:value={job.input} bind:field label="Name or phrase" invalid={!!job.error} onclear={clear} placeholder="orderService, user_id, HTTPServer or a phrase such as user ID from request">
       {#if res?.words.length}
         <p class="words">
-          <span class="hint">Words:</span>
-          {#each res.words as w, i (i)}<code>{w}</code>{/each}
+          <span class="hint">Words</span>
+          {#each res.words as w, i (i)}<Badge tone="accent" mono>{w}</Badge>{/each}
         </p>
       {:else}
         <p class="hint">Split at spaces, _ - . / and case changes; acronyms (HTTP, ID) stay whole.</p>
@@ -74,13 +75,13 @@
         </Pane>
         <Pane title="Name rules" grow={false}>
           {#snippet meta()}
-            {#if failing}<Badge tone="warn">{failing} fail</Badge>{:else}<Badge tone="ok">all pass</Badge>{/if}
+            {#if failing}<Badge tone="warn" icon={X}>{failing} fail</Badge>{:else}<Badge tone="ok" icon={Check}>all pass</Badge>{/if}
           {/snippet}
           <ul class="checks">
             {#each res.checks as c (c.rule)}
-              <li class:bad={!c.valid}>
+              <li>
                 <div class="head">
-                  <span class="mark" aria-hidden="true">{#if c.valid}<Check size={14} />{:else}<X size={14} />{/if}</span>
+                  <Tile icon={c.valid ? Check : X} size="sm" status={c.valid ? 'ok' : 'err'} />
                   <strong>{c.rule}</strong>
                   <span class="sr-only">{c.valid ? 'passes' : 'fails'}</span>
                 </div>
@@ -120,12 +121,8 @@
     gap: var(--s-1);
     margin: 0;
   }
-  .words code {
-    padding: 1px var(--s-2);
-    font-size: var(--fs-sm);
-    color: var(--fg-0);
-    background: var(--bg-3);
-    border-radius: var(--r-sm);
+  .words .hint {
+    margin-right: var(--s-1);
   }
   .pair {
     display: grid;
@@ -152,15 +149,8 @@
     font-size: var(--fs-md);
     color: var(--fg-0);
   }
-  .mark {
-    display: grid;
-    color: var(--ok);
-  }
-  .bad .mark {
-    color: var(--err);
-  }
   .checks p {
-    margin: 2px 0 0 calc(14px + var(--s-2));
+    margin: 2px 0 0 calc(var(--control-h-sm) - 8px + var(--s-2));
     font-size: var(--fs-sm);
   }
   .for {

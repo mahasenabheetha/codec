@@ -1,7 +1,6 @@
 <script lang="ts">
-  import Forward from '@lucide/svelte/icons/forward'
-  import Menu from '../../lib/components/Menu.svelte'
-  import { sendTo } from './sendto'
+  import Badge from '../../lib/components/Badge.svelte'
+  import SendTo from './SendTo.svelte'
   import Working from '../../lib/components/Working.svelte'
   import type { Component, Snippet } from 'svelte'
   import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right'
@@ -75,7 +74,7 @@
 <Pane title="Output">
   {#snippet meta()}
     {#if badges}{@render badges()}{/if}
-    {#if output !== null && !rich}<span>{sizeLabel(output)}</span>{/if}
+    {#if output && !rich}<Badge>{sizeLabel(output)}</Badge>{/if}
     {#if busy}<Working />{/if}
   {/snippet}
   {#snippet actions()}
@@ -85,10 +84,7 @@
     {#if canFind}
       <IconButton icon={Search} label="Find in the output" shortcut="Ctrl+F" size="sm" active={finding} onclick={() => (finding = !finding)} />
     {/if}
-    {#if output}
-      <Menu label="Send the output to another tool" icon={Forward} items={sendTo(() => output ?? '')} />
-    {/if}
-    <Button icon={Copy} tone="copy" variant="ghost" size="sm" title="Copy output (Alt+C)" aria-keyshortcuts="Alt+C" disabled={!output} onclick={() => copyText(output ?? '')}>Copy</Button>
+    <IconButton icon={Copy} tone="copy" label="Copy the output" shortcut="Alt+C" aria-keyshortcuts="Alt+C" size="sm" disabled={!output} onclick={() => copyText(output ?? '')} />
   {/snippet}
 
   {#if error}
@@ -96,12 +92,14 @@
   {/if}
   {#if output !== null && rich}
     <div class="rich">{@render rich()}</div>
+    {#if output}<SendTo text={() => output ?? ''} />{/if}
   {:else if output !== null}
     {#if finding}<FindBar find={(q, d) => code?.find(q, d) ?? { count: 0, index: 0 }} text={output} onclose={() => (finding = false)} />{/if}
     <div class="stack">
       <div class="code"><CodeView bind:this={code} value={output} label="Output" language={shown} readonly wrap /></div>
       {#if children}{@render children()}{/if}
     </div>
+    {#if output}<SendTo text={() => output ?? ''} />{/if}
   {:else if !error}
     <EmptyState icon={emptyIcon} title={emptyTitle} description={emptyDescription}>
       {#if onsample}<Button size="sm" onclick={onsample}>Try a sample</Button>{/if}
@@ -119,9 +117,11 @@
     min-height: 0;
     overflow: auto;
   }
+  /* Never shorter than the code's least, so a short pane cuts off the
+     Send to row below rather than drawing the code over it. */
   .stack {
     flex: 1;
-    min-height: 0;
+    min-height: 80px;
     display: flex;
     flex-direction: column;
   }

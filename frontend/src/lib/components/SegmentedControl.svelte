@@ -18,8 +18,9 @@
     options: Option[]
     value: T
     label: string
-    /** The choice in a soft fill rather than solid: for a setting (an
-     *  interface size, local or UTC) rather than what the view shows. */
+    /** The choice in a soft fill rather than solid: a setting (an
+     *  interface size, local or UTC), or the tabs of a pane in its header
+     *  strip (a tool's tabs, a lens view's views). */
     soft?: boolean
     onchange?: (value: T) => void
   }

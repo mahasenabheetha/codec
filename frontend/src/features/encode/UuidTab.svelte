@@ -114,6 +114,7 @@
           <span class="label">Version</span>
           <SegmentedControl
             label="Version"
+            soft
             bind:value={version}
             options={[
               { value: '4', label: 'v4 · random', title: 'Random: what most systems use' },

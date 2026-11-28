@@ -16,6 +16,7 @@
   import { TextJob } from '../shared/job.svelte'
   import { toolShortcuts, toolStatus } from '../shared/tool.svelte'
   import Rows from '../shared/ValueRows.svelte'
+  import BitGrid from './BitGrid.svelte'
 
   let { tool, active }: { tool: ToolDef; active: boolean } = $props()
 
@@ -90,6 +91,11 @@
         </EmptyState>
       {/if}
     </Pane>
+    {#if ip}
+      <Pane title="The {ip.version === 4 ? 32 : 128} bits" grow={false}>
+        <BitGrid address={ip.address} version={ip.version} />
+      </Pane>
+    {/if}
   {/snippet}
 </ToolLayout>
 

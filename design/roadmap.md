@@ -101,30 +101,20 @@ Checksum, Secrets, UUID, htpasswd; Network's IP, URL builder and HTTP;
 JSON's Convert, Diff, Paths, Schema and Query; Helm's Values, Resources
 and Notes; the Ansible map; the Argo CD panel).
 
-Open before T1: whether the three-colour bars of the canvas become the
-app icon too (favicon, PWA icons, the desktop exe and the docs), or
-stay the rail's brand mark only. Until answered, the rail only.
+The app icon became the Spectrum keys mark (tool-coloured keys and
+values) on the favicon, PWA and desktop icons, the docs and the rail.
 
-**3.11.0: the system, the shell and the workspace** is released (see
-[Done](#done)); its plan is in git history.
-
-**3.12.0: the views** (`feature/mab/v3.12.0`, from `main` after 3.11.0)
-
-| Task | What |
-|---|---|
-| T1 | Graphs: nodes with a hue tile, a title and a line under it; edges by kind (hot, run time, dashed for missing); selection, legend and minimap restyled; for Resources, Argo, the pipeline view, Compose and the Ansible map |
-| T2 | Lens views: Helm, Kustomize (its layers and patches, in order), Resources (inventory, images, requests and limits as bars), Argo, the pipeline view, Compose, Ansible |
-| T3 | Logs: the Log viewer, Steps (a timeline with the longest step), Fields (filled and distinct), Pins (where the pins sit in the run), Compare (a table of what changed between runs), the Ansible log |
-| T4 | Tools, decoding and text: Smart paste (what it detected, most likely first), Base64, JSON & YAML (all tabs), JWT, and Text & data (Text diff, CSV & TSV with a profile per column, Sanitize, Quote, Case & names, Test data) |
-| T5 | Tools, utilities: Time (Timestamp with a month and "around the world", Zones, Formats with each part one colour in every language, Cron with the week it fires in), Encode & hash (the hash fingerprint, Password, the other tabs), Network (the CIDR bit grid, the other tabs), Commands, Regex, QR code, Colour (harmony) |
-| T6 | Wellness: Focus, Breaks, Today, the break itself |
-| T7 | Consistency and accessibility pass over every view, docs and screenshots; release |
-
-Not in these two: the ideas under "Later" below, and any change to what
-a view does beyond what its artboard shows.
+**3.11.0** (the system, the shell and the workspace) and **3.12.0**
+(the views) are released (see [Done](#done)); their plans are in git
+history.
 
 ### Later
 The rest of "Next", picked up when it fits.
+
+Left from the 3.12.0 review, small: Kustomize marks a layer "base"
+when the base it names was already reached through another layer (a
+diamond; the side panel only); Base64's size card reads the previous
+result for a moment after Encode and Decode switch.
 
 Left from the 3.10.2 refresh, small and independent: the Log viewer's
 row list as a proper list or grid for screen readers, with its pin and
@@ -186,6 +176,7 @@ script or a Makefile target.
 
 | Version | Items |
 |---|---|
+| 3.12.0 | The interface redesign, Spectrum, second part (decision 106): graphs with nodes as a tile, a name and a line, the selection lit, a legend card, minimap and zoom at the bottom right; lens views as framed panes with tabs and counts, Kustomize's layers and patches, Resources' inventory; the Log viewer with a strip of files, Steps on a timeline, Fields filled and distinct, where the pins sit, Compare as a table; tools with what Smart paste detected, Base64 as cells, JWT's validity timeline, JSON's typed tree, CSV column profiles, Sanitize by kind, Quote's layers; Timestamp on a month and around the world, Cron's week, Formats in one colour per part, the hash fingerprint, the CIDR bit grid, Regex groups in colour, Colour harmony; Focus & breaks with presets as dials, reminder cards in their colours and Today's day strip; Copy beside its value, arrow keys in every choice, fixes from a review, new screenshots |
 | 3.11.0 | The interface redesign, Spectrum, first part (decision 106): livelier Dark and Light, each tool colour as a tile, a wash, a line and a soft fill, with words on it kept readable; one icon per thing with one stroke, the codec mark on the rail and the eight-colour strip; shared parts redrawn (tiles, segmented controls with counts, chips, fields, panes with a top line, cards with an edge, menus, toasts, tooltips); the rail with tiles, the version and the Problems count, tabs with a +N list and a drop line, a status bar led by the view, a palette with tiles and Ctrl+Enter for a fresh tab; narrow layouts and Tool colours off checked; Home with a search hero, Pinned, Opened lately and the folder's files by kind; the workspace views on washed headers (Problems summary, Query by file with a hint, Compare cards, New, Find in Files with Match N of M, Clone's Save as…, Markdown and Mermaid previews, Mermaid to PNG); an accessibility pass, the design language for Spectrum, new screenshots |
 | 3.10.3 | Mermaid diagrams: `.mmd` and `.mermaid` files and ```` ```mermaid ```` blocks in a Markdown preview, drawn by the bundled Mermaid at its strict security level with its SVG cleaned again, redrawn on edits and theme changes; the Markdown preview in colour (headings, lists, quotes, code, tables, task boxes) with GitHub alerts as callouts; a file tab's effect loop fixed; CI downloads Go modules with retries |
 | 3.10.2 | The interface refresh, second part (decision 105): Esc scoped to the main input and Undo after every clear and delete; each view's actions in the palette; a file toolbar with one main action and a menu, explorer marks and menus per kind; graphs with keyboard, minimap, stage lanes, a kept view and status glyphs; lens views whose sections fold, with Problems first, a What-if reset and Try again; a log chart with a range window and a floor for rare errors, options that fold away; a diff with signs, a coloured unified view and gaps in steps; Send to between tools, a copy per value in JWT and URL, Regex and Commands on the shared frame; themes as a swatch grid, a Wellness section in Settings, breaks as a real dialog; unique field ids |

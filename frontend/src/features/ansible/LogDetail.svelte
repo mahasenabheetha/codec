@@ -1,10 +1,19 @@
 <script lang="ts">
   import ChevronRight from '@lucide/svelte/icons/chevron-right'
+  import CircleAlert from '@lucide/svelte/icons/circle-alert'
+  import CircleCheck from '@lucide/svelte/icons/circle-check'
+  import CircleDot from '@lucide/svelte/icons/circle-dot'
+  import CircleMinus from '@lucide/svelte/icons/circle-minus'
+  import CircleX from '@lucide/svelte/icons/circle-x'
+  import Copy from '@lucide/svelte/icons/copy'
   import EyeOff from '@lucide/svelte/icons/eye-off'
+  import LifeBuoy from '@lucide/svelte/icons/life-buoy'
   import Badge from '../../lib/components/Badge.svelte'
+  import IconButton from '../../lib/components/IconButton.svelte'
   import Skeleton from '../../lib/components/Skeleton.svelte'
   import type { LogAnalysis, LogResult, LogTask } from '../../lib/api/ansiblelog'
   import { transform, type AnsibleTask } from '../../lib/api/transform'
+  import { copyText } from '../../lib/utils/clipboard'
   import AnsibleView from './AnsibleView.svelte'
   import { duration, resultStatus, statusTone, taskLabel, type LogState } from './log.svelte'
 
@@ -62,32 +71,50 @@
         ? 'warn'
         : ''
   const lines = (from?: number, to?: number) => (from && to ? (from === to ? `line ${from}` : `lines ${from}–${to}`) : '')
+
+  // The pane's top edge and a host's card in the colour of how it went.
+  const tones: Record<string, string> = { ok: 'var(--ok)', warn: 'var(--warn)', err: 'var(--err)' }
+  const topTone = $derived(sel?.kind === 'task' && task ? statusTone[task.status] : sel?.kind === 'run' && run ? statusTone[run.status] : block?.errors ? 'err' : '')
+  const top = $derived(tones[topTone] ?? 'var(--tool-accent)')
+  const hostIcons: Record<string, typeof CircleCheck> = { ok: CircleCheck, changed: CircleDot, failed: CircleX, unreachable: CircleAlert, rescued: LifeBuoy, skipping: CircleMinus }
+
+  // The task, its host and what it said, for a ticket or a chat.
+  function copyTask(t: LogTask, r?: LogResult) {
+    const where = t.path ? ` (${t.path}:${t.pathLine})` : ''
+    copyText(`${t.status.toUpperCase()} ${taskLabel(t)}${r ? ` [${r.host}]` : ''}${r?.msg ? `: ${r.msg}` : ''}${where}`, 'The task')
+  }
 </script>
 
-<div class="detail">
+<div class="detail" style:--top={top}>
   {#if sel?.kind === 'task' && task}
     <header>
-      <Badge tone={statusTone[task.status]} solid>{task.status}</Badge>
+      <Badge tone={statusTone[task.status]} solid>{task.status.toUpperCase()}</Badge>
       <h3>{taskLabel(task)}</h3>
       {#if task.handler}<Badge>handler</Badge>{/if}
+      <span class="spacer"></span>
+      <IconButton icon={Copy} label="Copy the task" tone="copy" onclick={() => copyTask(task!, result)} />
     </header>
     <p class="facts">
-      {#if play?.name}<span>play {play.name}</span>{/if}
-      {#if task.durationMs}<span>{duration(task.durationMs)}</span>{/if}
-      {#if task.line}<span>log line {task.line}</span>{/if}
       {#if task.path}<span class="mono">{task.path}:{task.pathLine}</span>{/if}
+      {#if task.durationMs}<span class="mono">{duration(task.durationMs)}</span>{/if}
+      {#if play?.name}<span>play {play.name}</span>{/if}
+      {#if task.line}<span>log line {task.line}</span>{/if}
     </p>
 
     {#if task.results.length > 1}
       <ul class="results" aria-label="Host results">
         {#each task.results as r, i (i)}
           {@const st = resultStatus(r)}
+          {@const HostIcon = hostIcons[st] ?? CircleCheck}
           <li>
-            <button type="button" class:on={sel.result === i} onclick={() => pick(i)}>
-              <Badge tone={statusTone[st]}>{st}</Badge>
-              <span class="mono host">{r.host}{r.delegate ? ` → ${r.delegate}` : ''}</span>
-              {#if r.item}<span class="item mono">{r.item}</span>{/if}
-              {#if r.msg}<span class="msg">{r.msg}</span>{/if}
+            <button type="button" class="host-card {statusTone[st]}" class:on={sel.result === i} aria-pressed={sel.result === i} onclick={() => pick(i)}>
+              <span class="host-h">
+                <HostIcon size={14} />
+                <span class="mono host">{r.host}{r.delegate ? ` → ${r.delegate}` : ''}</span>
+                <span class="spacer"></span>
+                <Badge tone={statusTone[st]}>{st}</Badge>
+              </span>
+              {#if r.item || r.msg}<span class="msg">{[r.item, r.msg].filter(Boolean).join(' · ')}</span>{/if}
             </button>
           </li>
         {/each}
@@ -168,14 +195,14 @@
           <tbody>
             {#each run.recap as h (h.host)}
               <tr>
-                <td class="mono">{h.host}</td>
-                <td>{h.ok}</td>
-                <td class:warn={h.changed > 0}>{h.changed}</td>
-                <td class:err={h.unreachable > 0}>{h.unreachable}</td>
-                <td class:err={h.failed > 0}>{h.failed}</td>
-                <td>{h.skipped}</td>
-                <td class:accent={h.rescued > 0}>{h.rescued}</td>
-                <td>{h.ignored}</td>
+                <td class="host">{h.host}</td>
+                <td class:ok={h.ok > 0} class:dim={!h.ok}>{h.ok}</td>
+                <td class:warn={h.changed > 0} class:dim={!h.changed}>{h.changed}</td>
+                <td class:dim={!h.unreachable}>{#if h.unreachable}<Badge tone="err">{h.unreachable}</Badge>{:else}0{/if}</td>
+                <td class:dim={!h.failed}>{#if h.failed}<Badge tone="err">{h.failed}</Badge>{:else}0{/if}</td>
+                <td class:dim={!h.skipped}>{h.skipped}</td>
+                <td class:accent={h.rescued > 0} class:dim={!h.rescued}>{h.rescued}</td>
+                <td class:dim={!h.ignored}>{h.ignored}</td>
               </tr>
             {/each}
           </tbody>
@@ -212,10 +239,17 @@
   .detail {
     height: 100%;
     overflow: auto;
-    padding: var(--s-4);
+    padding: var(--s-3) var(--s-4) var(--s-4);
     display: flex;
     flex-direction: column;
     gap: var(--s-3);
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--top);
+    border-radius: var(--r-lg);
+  }
+  .spacer {
+    flex: 1;
   }
   header {
     display: flex;
@@ -250,54 +284,72 @@
   code {
     font-family: var(--font-mono);
   }
+  /* Each host's result as a card in the colour of how it went; the one
+     shown below is picked. */
   .results {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: var(--s-2);
+    flex: none;
+    max-height: 216px;
     margin: 0;
     padding: 0;
-    list-style: none;
-    max-height: 168px;
-    flex: none;
     overflow: auto;
-    border: 1px solid var(--border);
-    border-radius: var(--r-md);
+    list-style: none;
   }
-  .results button {
+  .host-card {
+    --st: var(--fg-2);
     display: flex;
-    align-items: center;
-    gap: var(--s-2);
+    flex-direction: column;
+    gap: 2px;
     width: 100%;
-    padding: var(--s-1) var(--s-2);
+    padding: var(--s-2) var(--s-3);
     font-size: var(--fs-sm);
     color: var(--fg-1);
     text-align: left;
-    background: none;
-    border: none;
+    background: color-mix(in srgb, var(--st) var(--wash), var(--bg-1));
+    border: 1px solid color-mix(in srgb, var(--st) 45%, var(--border));
+    border-radius: var(--r-md);
   }
-  .results li + li button {
-    border-top: 1px solid var(--border);
+  .host-card.ok {
+    --st: var(--ok);
   }
-  .results button:hover {
-    background: var(--bg-2);
+  .host-card.warn {
+    --st: var(--warn);
   }
-  .results button.on {
-    background: var(--accent-soft);
+  .host-card.err {
+    --st: var(--err);
+  }
+  .host-card:hover {
     color: var(--fg-0);
   }
-  .host {
-    flex: none;
+  .host-card.on {
+    color: var(--fg-0);
+    box-shadow: inset 0 0 0 1px var(--st);
   }
-  .item {
+  .host-h {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    min-width: 0;
+  }
+  .host-h > :global(svg) {
     flex: none;
-    max-width: 30%;
+    color: var(--st);
+  }
+  .host {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--fg-2);
+    font-weight: var(--fw-semibold);
   }
   .msg {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-size: var(--fs-xs);
     color: var(--fg-2);
   }
   .view {
@@ -320,7 +372,7 @@
     font-size: var(--fs-sm);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    background: var(--bg-0);
+    background: var(--bg-1);
     border: 1px solid var(--border);
     border-radius: var(--r-md);
   }
@@ -346,8 +398,8 @@
     padding: var(--s-2) 0;
     font-family: var(--font-mono);
     font-size: var(--fs-sm);
-    line-height: 1.55;
-    background: var(--bg-0);
+    line-height: var(--lh-code);
+    background: var(--bg-1);
     border: 1px solid var(--border);
     border-radius: var(--r-md);
     overflow-x: auto;
@@ -380,22 +432,34 @@
     border-bottom: 1px solid var(--border);
   }
   .recap th {
-    font-weight: var(--fw-medium);
+    font-size: var(--fs-xs);
+    font-weight: var(--fw-semibold);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
     color: var(--fg-2);
+  }
+  .recap td {
+    font-family: var(--font-mono);
   }
   .recap th:first-child,
   .recap td:first-child {
     text-align: left;
   }
-  .recap .err {
-    color: var(--err);
+  .recap td.host {
+    font-family: var(--font-ui);
     font-weight: var(--fw-semibold);
+  }
+  .recap .ok {
+    color: var(--ok);
   }
   .recap .warn {
     color: var(--warn);
   }
   .recap .accent {
-    color: var(--accent);
+    color: var(--tool-ink);
+  }
+  .recap .dim {
+    color: var(--fg-2);
   }
   .notes {
     margin: 0;

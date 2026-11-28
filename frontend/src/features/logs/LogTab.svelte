@@ -1,21 +1,32 @@
 <script lang="ts">
   import { tick } from 'svelte'
+  import CircleX from '@lucide/svelte/icons/circle-x'
+  import ClipboardCopy from '@lucide/svelte/icons/clipboard-copy'
+  import ClipboardPaste from '@lucide/svelte/icons/clipboard-paste'
+  import Clock from '@lucide/svelte/icons/clock'
   import Columns3 from '@lucide/svelte/icons/columns-3'
+  import Eraser from '@lucide/svelte/icons/eraser'
+  import FileText from '@lucide/svelte/icons/file-text'
+  import PinIcon from '@lucide/svelte/icons/pin'
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal'
+  import Tag from '@lucide/svelte/icons/tag'
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert'
+  import Workflow from '@lucide/svelte/icons/workflow'
   import type { Histogram } from '../../lib/api/logs'
   import Download from '@lucide/svelte/icons/download'
   import GitCompareArrows from '@lucide/svelte/icons/git-compare-arrows'
   import List from '@lucide/svelte/icons/list'
   import Search from '@lucide/svelte/icons/search'
   import X from '@lucide/svelte/icons/x'
+  import Badge from '../../lib/components/Badge.svelte'
   import Button from '../../lib/components/Button.svelte'
   import EmptyState from '../../lib/components/EmptyState.svelte'
   import IconButton from '../../lib/components/IconButton.svelte'
   import Popover from '../../lib/components/Popover.svelte'
   import SegmentedControl from '../../lib/components/SegmentedControl.svelte'
   import SplitPane from '../../lib/components/SplitPane.svelte'
-  import Tabs from '../../lib/components/Tabs.svelte'
   import Toggle from '../../lib/components/Toggle.svelte'
+  import { hueVar, type Hue } from '../../lib/tools'
   import { statFile } from '../../lib/api/workspace'
   import { exportLog, logGroups } from '../../lib/api/logs'
   import { sanitizeAll } from '../../lib/api/text'
@@ -33,7 +44,7 @@
   import LogList from './LogList.svelte'
   import HighlightRules from './HighlightRules.svelte'
   import LogOverview from './LogOverview.svelte'
-  import LogPins from './LogPins.svelte'
+  import LogPins, { copyPins } from './LogPins.svelte'
   import LogSteps from './LogSteps.svelte'
   import StatusPicker from './StatusPicker.svelte'
   import { maskSecrets } from './mask'
@@ -74,11 +85,10 @@
     } else if (q !== overviewOf) overview = null
   })
   // What the options row holds, said in a few words when it is put away.
-  const optionsSummary = $derived(
-    [viewer.minLevel ? { info: 'Info+', warn: 'Warn+', error: 'Errors' }[viewer.minLevel] : '', viewer.view.context ? `±${viewer.view.context}` : '', viewer.columns.length ? `${viewer.columns.length} columns` : '']
-      .filter(Boolean)
-      .join(' · '),
-  )
+  const optionsSummary = $derived(viewer.view.context ? `±${viewer.view.context}` : '')
+  // Each file or paste of the tab in a hue of its own, the tool's first;
+  // teal is the run's status (StatusPicker).
+  const chipHues: Hue[] = ['lime', 'cyan', 'peach', 'violet', 'pink', 'indigo', 'orchid']
   let comparePicker = $state(false)
 
   // The other tabs with a log, to compare this run with.
@@ -278,7 +288,7 @@
       shortcut('P', pinSelected, { when }),
       shortcut('[', () => toPin(-1), { when: () => active && !!viewer.opened }),
       shortcut(']', () => toPin(1), { when: () => active && !!viewer.opened }),
-      shortcut('/', () => queryField?.focus(), { when: () => active && !!viewer.opened }),
+      shortcut('/', toSearch, { when: () => active && !!viewer.opened }),
     ]
     return () => offs.forEach((off) => off())
   })
@@ -290,13 +300,32 @@
   // Lanes need several steps or sources to tell apart.
   const lanesOffered = $derived((s?.steps?.length ?? 0) > 1 || (s?.sources?.length ?? 0) > 1)
   const lanesShown = $derived(lanesOffered && prefs.chart.value === 'lanes' && (s?.timed ?? 0) > 0)
+  // With a range applied, the chart shows the whole log and the range over it (LogChart).
+  const windowed = $derived(ranged && !!overview?.buckets.length)
+  const laneBy = $derived(s?.steps?.length ? 'Steps' : 'Sources')
+  // The overview and chart belong to the entries; the search goes on
+  // showing in the views it filters (errors, fields), so a filter on
+  // them is never out of sight. Elsewhere the strip of files says the
+  // log's size, span and trouble in a line.
+  const glance = $derived(tab === 'entries')
+  const searched = $derived(tab === 'entries' || tab === 'errors' || tab === 'fields')
+  // The search shows only in the views it filters: from another, go to
+  // the entries first.
+  async function toSearch() {
+    if (!searched) {
+      tab = 'entries'
+      await tick()
+    }
+    queryField?.focus()
+  }
+  const bad = $derived((s?.levels.error ?? 0) + (s?.levels.fatal ?? 0))
   const fieldsShown = $derived((viewer.fieldKeys ?? []).filter((k) => k.toLowerCase().includes(columnFilter.toLowerCase())))
 
   // The viewer's actions, in the palette while a log is open (3.10.2).
   toolCommands(
     () => active && !!viewer.opened,
     () => [
-      { id: 'logs.view.query', title: 'Log viewer: Go to the search box', group: 'Log viewer', shortcut: '/', run: () => queryField?.focus() },
+      { id: 'logs.view.query', title: 'Log viewer: Go to the search box', group: 'Log viewer', shortcut: '/', run: toSearch },
       { id: 'logs.view.nextError', title: 'Log viewer: Next error', group: 'Log viewer', shortcut: 'E', run: () => nextError(1) },
       { id: 'logs.view.prevError', title: 'Log viewer: Previous error', group: 'Log viewer', shortcut: 'Shift+E', run: () => nextError(-1) },
       { id: 'logs.view.summary', title: 'Log viewer: Copy the summary', group: 'Log viewer', shortcut: 'Alt+C', run: () => copySummary() },
@@ -340,16 +369,31 @@
   </div>
 {:else}
   <div class="viewer">
-    <div class="files">
+    <div class="tb files">
       {#each viewer.sources as src, i (i)}
         {@const info = viewer.opened.files[i]}
-        <span class="chip" title={info ? `${count(info.entries)} entries · ${count(info.lines)} lines${info.encoding ? ' · ' + info.encoding.join(', ') : ''}` : ''}>
+        {@const Icon = src.kind === 'text' ? ClipboardPaste : FileText}
+        <span
+          class="chip hued"
+          style:--tool={hueVar(chipHues[i % chipHues.length])}
+          title={info ? `${count(info.entries)} entries · ${count(info.lines)} lines${info.encoding ? ' · ' + info.encoding.join(', ') : ''}` : ''}
+        >
+          <Icon size={12} />
           <span class="chip-name">{sourceName(src)}</span>
           {#if info}<span class="muted">{count(info.entries)}</span>{/if}
           <button type="button" class="chip-x" aria-label="Remove {sourceName(src)}" onclick={() => viewer.remove(i)}><X size={12} /></button>
         </span>
       {/each}
+      {#if s.workflows?.length || viewer.status}<StatusPicker onread={() => (tab = 'steps')} />{/if}
       <span class="spacer"></span>
+      {#if !glance}
+        <span class="sum">
+          <b>{count(s.entries)} {s.entries === 1 ? 'entry' : 'entries'}</b>
+          {#if s.from}<span class="span">{formatTime(s.from, prefs.time.value, start, days)} → {formatTime(s.to, prefs.time.value, start, days)}</span>{/if}
+        </span>
+        {#if bad}<span title="{count(bad)} errors"><Badge tone="err" icon={CircleX}>{count(bad)}</Badge></span>{/if}
+        {#if s.levels.warn}<span title="{count(s.levels.warn)} warnings"><Badge tone="warn" icon={TriangleAlert}>{count(s.levels.warn)}</Badge></span>{/if}
+      {/if}
       {#if viewer.followable}
         <Toggle
           checked={viewer.following}
@@ -362,10 +406,9 @@
         />
         {#if viewer.following && viewer.updatedAt}<span class="muted live">{`updated ${viewer.updatedAt.toLocaleTimeString()}`}</span>{/if}
       {/if}
-      {#if s.workflows?.length || viewer.status}<StatusPicker onread={() => (tab = 'steps')} />{/if}
       <Popover side="bottom" align="end" bind:open={comparePicker}>
         {#snippet trigger(props)}
-          <Button {...props} size="sm" variant="ghost" icon={GitCompareArrows}>Compare with…</Button>
+          <Button {...props} size="sm" tone="swap" icon={GitCompareArrows}>Compare with…</Button>
         {/snippet}
         <div class="menu">
           {#if others.length}
@@ -384,7 +427,7 @@
       </Popover>
       <Popover side="bottom" align="end">
         {#snippet trigger(props)}
-          <Button {...props} size="sm" variant="ghost" icon={Download} tone="save">Export</Button>
+          <Button {...props} size="sm" icon={Download} tone="save">Export</Button>
         {/snippet}
         <div class="menu">
           <p class="muted">The {count(viewer.total)} matching entries as</p>
@@ -396,9 +439,51 @@
       </Popover>
     </div>
 
-    <LogOverview summary={s} onjump={jump} />
+    {#if glance}
+    <section class="band" aria-label="The log at a glance">
+      <LogOverview summary={s} onjump={jump} />
+      <div class="over-time">
+        {#if s.timed === 0}
+          <p class="notime">No times were found in this log, so there is no chart over time; the entries are in the order they were written. If its lines do start with a time, send the shape of one so codec learns it.</p>
+        {:else}
+          <div class="chart-head">
+            <span class="cap">{lanesShown ? laneBy : 'Levels'} over time</span>
+            {#if !lanesShown}<span class="hint">{windowed ? 'The whole log, with the range you picked: drag for another, × for all of it' : 'Drag to pick a time range'}</span>{/if}
+            <span class="spacer"></span>
+            {#if lanesOffered}
+              <SegmentedControl
+                soft
+                label="Chart"
+                options={[
+                  { value: 'levels', label: 'Levels', title: 'Entries over time by level' },
+                  { value: 'lanes', label: laneBy, title: `A lane per ${laneBy === 'Steps' ? 'step' : 'source'}` },
+                ]}
+                value={prefs.chart.value}
+                onchange={(v: 'levels' | 'lanes') => (prefs.chart.value = v)}
+              />
+            {/if}
+          </div>
+          {#if lanesShown}
+            <LogLanes {start} onjump={jump} />
+          {:else if viewer.histogram?.buckets.length}
+            <LogChart
+              histogram={viewer.histogram}
+              {overview}
+              range={{ from: viewer.applied.from, to: viewer.applied.to }}
+              mode={prefs.time.value}
+              {start}
+              onrange={(a, b) => viewer.setRange(a, b)}
+              onclear={() => viewer.setRange()}
+            />
+          {/if}
+        {/if}
+      </div>
+    </section>
+    {/if}
 
-    <div class="searchbar">
+    {#if searched}
+    <div class="tb query">
+      <div class="q">
       <QueryInput
         bind:value={viewer.input}
         bind:field={queryField}
@@ -415,71 +500,51 @@
           queryField?.focus()
         }}
       />
+      </div>
       {#if ranged}
         <span class="chip range">
+          <Clock size={12} />
           {formatTime(viewer.applied.from, prefs.time.value, start, days) || 'start'} – {formatTime(viewer.applied.to, prefs.time.value, start, days) || 'end'}
           <button type="button" class="chip-x" aria-label="Clear the time range" onclick={() => viewer.setRange()}><X size={12} /></button>
         </span>
       {/if}
-      <Button
-        size="sm"
-        variant="ghost"
-        icon={SlidersHorizontal}
-        aria-expanded={prefs.options.value}
-        title={prefs.options.value ? 'Put the options away' : 'Level, context, folds, columns, chart, times and lines'}
-        onclick={() => (prefs.options.value = !prefs.options.value)}>{prefs.options.value ? 'Options' : optionsSummary ? `Options · ${optionsSummary}` : 'Options'}</Button
-      >
       <span class="total" aria-live="polite">
         {viewer.loading ? 'Searching…' : viewer.applied.q || ranged ? `${count(viewer.total)} of ${count(s.entries)} entries` : `${count(viewer.total)} entries`}{#if viewer.view.context && (viewer.applied.q || ranged)}<span class="muted">{` · with ${viewer.view.context} around each`}</span>{/if}
       </span>
-    </div>
-    {#if prefs.options.value}
-    <div class="optionbar">
-      <span class="label">Level</span>
-      <SegmentedControl
-        label="Minimum level"
-        options={[
-          { value: '', label: 'All' },
-          { value: 'info', label: 'Info+' },
-          { value: 'warn', label: 'Warn+' },
-          { value: 'error', label: 'Errors' },
-        ]}
-        value={viewer.minLevel}
-        onchange={(v) => viewer.setLevel(v)}
-      />
-      <span class="label" title="Entries shown around each match, whatever the query (dimmed)">Around</span>
-      <SegmentedControl
-        label="Entries around each match"
-        options={[
-          { value: '0', label: 'Off' },
-          { value: '3', label: '±3' },
-          { value: '10', label: '±10' },
-        ]}
-        value={String(viewer.view.context)}
-        onchange={(v) => viewer.setView({ context: Number(v) })}
-      />
-      <span class="label" title="Fold runs of plain output, and lines repeated one after another">Fold</span>
-      <Toggle
-        checked={viewer.view.output}
-        label="Output"
-        title="Fold runs of plain output lines (text without a level) into one row each"
-        onchange={(on) => viewer.setView({ output: on })}
-      />
-      <SegmentedControl
-        label="Fold repeated lines"
-        options={[
-          { value: 'off', label: 'No repeats' },
-          { value: 'exact', label: 'Repeats' },
-          { value: 'similar', label: 'Similar' },
-        ]}
-        value={viewer.view.repeats}
-        onchange={(v: RepeatMode) => viewer.setView({ repeats: v })}
-      />
       <span class="spacer"></span>
+      <span class="opt">
+        <span class="label">Level</span>
+        <SegmentedControl
+          soft
+          label="Minimum level"
+          options={[
+            { value: '', label: 'All' },
+            { value: 'info', label: 'Info+' },
+            { value: 'warn', label: 'Warn+' },
+            { value: 'error', label: 'Errors' },
+          ]}
+          value={viewer.minLevel}
+          onchange={(v) => viewer.setLevel(v)}
+        />
+      </span>
+      <span class="opt">
+        <span class="label" title="Fold lines repeated one after another">Fold</span>
+        <SegmentedControl
+          soft
+          label="Fold repeated lines"
+          options={[
+            { value: 'off', label: 'No repeats' },
+            { value: 'exact', label: 'Repeats' },
+            { value: 'similar', label: 'Similar' },
+          ]}
+          value={viewer.view.repeats}
+          onchange={(v: RepeatMode) => viewer.setView({ repeats: v })}
+        />
+      </span>
       <HighlightRules />
       <Popover side="bottom" align="end">
         {#snippet trigger(props)}
-          <Button {...props} size="sm" variant="ghost" icon={Columns3}>Columns{viewer.columns.length ? ` (${viewer.columns.length})` : ''}</Button>
+          <IconButton {...props} icon={Columns3} box active={viewer.columns.length > 0} label={viewer.columns.length ? `Columns (${viewer.columns.length})` : 'Columns'} />
         {/snippet}
         <div class="columns">
           <input class="col-filter" bind:value={columnFilter} placeholder="Find a field" aria-label="Find a field" />
@@ -495,21 +560,39 @@
           </div>
         </div>
       </Popover>
-      {#if s.timed > 0 && lanesOffered}
-        <span class="label" title="Entries over time by level, or a lane per step or source">Chart</span>
-        <SegmentedControl
-          label="Chart"
-          options={[
-            { value: 'levels', label: 'Levels' },
-            { value: 'lanes', label: s.steps?.length ? 'Steps' : 'Sources' },
-          ]}
-          value={prefs.chart.value}
-          onchange={(v: 'levels' | 'lanes') => (prefs.chart.value = v)}
-        />
-      {/if}
+      <IconButton
+        icon={SlidersHorizontal}
+        box
+        active={prefs.options.value}
+        aria-expanded={prefs.options.value}
+        label={prefs.options.value ? 'Put the options away' : `Options: around, output, times and lines${optionsSummary ? ` (${optionsSummary})` : ''}`}
+        onclick={() => (prefs.options.value = !prefs.options.value)}
+      />
+    </div>
+    {#if prefs.options.value}
+    <div class="tb optionbar">
+      <span class="label" title="Entries shown around each match, whatever the query (dimmed)">Around</span>
+      <SegmentedControl
+        soft
+        label="Entries around each match"
+        options={[
+          { value: '0', label: 'Off' },
+          { value: '3', label: '±3' },
+          { value: '10', label: '±10' },
+        ]}
+        value={String(viewer.view.context)}
+        onchange={(v) => viewer.setView({ context: Number(v) })}
+      />
+      <Toggle
+        checked={viewer.view.output}
+        label="Fold output"
+        title="Fold runs of plain output lines (text without a level) into one row each"
+        onchange={(on) => viewer.setView({ output: on })}
+      />
       {#if s.timed > 0}
         <span class="label">Time</span>
         <SegmentedControl
+          soft
           label="Times"
           options={[
             { value: 'local', label: 'Local' },
@@ -522,6 +605,7 @@
       {/if}
       <span class="label">Lines</span>
       <SegmentedControl
+        soft
         label="Long lines"
         options={[
           { value: 'wrap', label: 'Wrap' },
@@ -540,35 +624,28 @@
     {:else if viewer.warnings.length}
       <p class="qwarn">{viewer.warnings.join(' · ')} — the term matches nothing</p>
     {/if}
-
-    {#if s.timed === 0}
-      <p class="notime">No times were found in this log, so there is no chart over time; the entries are in the order they were written. If its lines do start with a time, send the shape of one so codec learns it.</p>
-    {:else if lanesShown}
-      <LogLanes {start} onjump={jump} />
-    {:else if viewer.histogram?.buckets.length}
-      <LogChart
-        histogram={viewer.histogram}
-        {overview}
-        range={{ from: viewer.applied.from, to: viewer.applied.to }}
-        mode={prefs.time.value}
-        {start}
-        onrange={(a, b) => viewer.setRange(a, b)}
-        onclear={() => viewer.setRange()}
-      />
     {/if}
 
-    <Tabs
-      bind:value={tab}
-      label="Views"
-      tabs={[
-        { value: 'entries', label: 'Entries', count: viewer.total },
-        ...(s.steps?.length || viewer.status ? [{ value: 'steps' as const, label: 'Steps', count: viewer.status ? viewer.status.run.nodes.filter((n) => n.type === 'Pod').length : s.steps!.length }] : []),
-        { value: 'errors', label: 'Errors', count: s.groups },
-        { value: 'fields', label: 'Fields' },
-        { value: 'pins', label: 'Pins', count: viewer.pins.length },
-        ...(viewer.compare ? [{ value: 'compare' as const, label: 'Compare' }] : []),
-      ]}
-    />
+    <div class="views">
+      <SegmentedControl
+        bind:value={tab}
+        label="Views"
+        options={[
+          { value: 'entries', label: 'Entries', icon: List, count: viewer.total },
+          ...(s.steps?.length || viewer.status ? [{ value: 'steps' as const, label: 'Steps', icon: Workflow, count: viewer.status ? viewer.status.run.nodes.filter((n) => n.type === 'Pod').length : s.steps!.length }] : []),
+          { value: 'errors', label: 'Errors', icon: CircleX, count: s.groups },
+          { value: 'fields', label: 'Fields', icon: Tag },
+          { value: 'pins', label: 'Pins', icon: PinIcon, count: viewer.pins.length },
+          ...(viewer.compare ? [{ value: 'compare' as const, label: 'Compare', icon: GitCompareArrows }] : []),
+        ]}
+      />
+      {#if tab === 'pins' && viewer.pins.length}
+        <span class="spacer"></span>
+        <Button size="sm" tone="copy" icon={ClipboardCopy} onclick={() => copyPins(viewer, false)}>Copy pins as text</Button>
+        <Button size="sm" tone="copy" icon={ClipboardCopy} onclick={() => copyPins(viewer, true)}>Copy as Markdown</Button>
+        <Button size="sm" variant="ghost" tone="clear" icon={Eraser} onclick={() => viewer.clearPins()}>Unpin all</Button>
+      {/if}
+    </div>
     <div class="main">
       {#if tab === 'steps'}
         <LogSteps onjump={jump} onshow={() => (tab = 'entries')} />
@@ -577,7 +654,7 @@
       {:else if tab === 'fields'}
         <LogFields onshow={() => (tab = 'entries')} />
       {:else if tab === 'pins'}
-        <LogPins onjump={jump} />
+        <LogPins onjump={jump} histogram={overview ?? viewer.histogram} />
       {:else if tab === 'compare' && viewer.compare}
         <LogCompare onjump={jump} />
       {:else if viewer.total === 0 && !viewer.loading}
@@ -604,35 +681,79 @@
     height: 100%;
     display: flex;
     flex-direction: column;
-    gap: var(--s-2);
     min-height: 0;
+    background: var(--bg-1);
   }
-  .files,
-  .searchbar,
-  .optionbar {
+  /* Strips edge to edge: the files, the query, the options. */
+  .tb {
+    flex: none;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--s-2);
+    padding: var(--s-2) var(--s-4);
+    border-bottom: 1px solid var(--border);
   }
-  .optionbar .label {
+  .label {
     font-size: var(--fs-xs);
     color: var(--fg-2);
   }
   .optionbar .label:not(:first-child) {
     margin-left: var(--s-2);
   }
+  /* A choice and its name wrap together. */
+  .opt {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-2);
+  }
   .spacer {
     flex: 1;
   }
+  /* The log at a glance, on the tool's wash: the facts on the left, how
+     it went over time on the right. */
+  .band {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-3) var(--s-4);
+    padding: var(--s-3) var(--s-4);
+    background: var(--tool-wash);
+    border-bottom: 1px solid var(--border);
+  }
+  .over-time {
+    flex: 1 1 320px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-1);
+  }
+  .chart-head {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    min-height: var(--control-h);
+  }
+  .cap {
+    font-size: var(--fs-xs);
+    font-weight: var(--fw-semibold);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--fg-2);
+  }
+  .hint {
+    font-size: var(--fs-xs);
+    color: var(--fg-2);
+  }
   .notime {
     margin: 0;
-    padding: var(--s-2) var(--s-3);
     font-size: var(--fs-sm);
     color: var(--fg-1);
-    background: var(--bg-1);
-    border: 1px dashed var(--border-strong);
-    border-radius: var(--r-md);
+  }
+  .q {
+    flex: 0 1 420px;
+    min-width: 260px;
+    display: flex;
   }
   .total {
     font-size: var(--fs-sm);
@@ -641,8 +762,11 @@
   }
   .qerror,
   .qwarn {
+    flex: none;
     margin: 0;
+    padding: var(--s-1) var(--s-4);
     font-size: var(--fs-sm);
+    border-bottom: 1px solid var(--border);
   }
   .qerror {
     color: var(--err);
@@ -650,17 +774,23 @@
   .qwarn {
     color: var(--warn);
   }
+  /* A file of the tab: on, in its own hue. */
   .chip {
     display: inline-flex;
     align-items: center;
     gap: var(--s-1);
     max-width: 260px;
     height: var(--control-h-sm);
-    padding: 0 2px 0 var(--s-2);
+    padding: 0 2px 0 var(--s-3);
     font-size: var(--fs-sm);
-    background: var(--bg-2);
-    border: 1px solid var(--border);
+    color: var(--fg-0);
+    background: var(--tool-accent-soft);
+    border: 1px solid var(--tool-line);
     border-radius: var(--r-full);
+  }
+  .chip > :global(svg) {
+    flex: none;
+    color: var(--tool-accent);
   }
   .chip-name {
     overflow: hidden;
@@ -670,8 +800,33 @@
   .chip.range {
     font-family: var(--font-mono);
     font-size: var(--fs-xs);
-    color: var(--accent);
-    border-color: var(--accent);
+    background: var(--tool-accent-soft, var(--accent-soft));
+    border-color: var(--tool-line, var(--accent));
+  }
+  .chip.range > :global(svg) {
+    color: var(--tool-accent, var(--accent));
+  }
+  .views {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-2);
+    padding: var(--s-2) var(--s-4) 0;
+  }
+  .sum {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--s-2);
+    font-size: var(--fs-sm);
+  }
+  .sum b {
+    font-weight: var(--fw-semibold);
+  }
+  .span {
+    font-family: var(--font-mono);
+    font-size: var(--fs-xs);
+    color: var(--fg-2);
   }
   .chip-x {
     display: grid;
@@ -697,6 +852,7 @@
   .main {
     flex: 1;
     min-height: 0;
+    padding: var(--s-3) var(--s-4) var(--s-4);
   }
   .menu {
     display: flex;

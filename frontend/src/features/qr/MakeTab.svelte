@@ -1,12 +1,17 @@
 <script lang="ts">
+  import { radioKeys } from '../../lib/utils/radio'
   import Working from '../../lib/components/Working.svelte'
   import { untrack } from 'svelte'
   import Copy from '@lucide/svelte/icons/copy'
   import Dices from '@lucide/svelte/icons/dices'
   import Download from '@lucide/svelte/icons/download'
+  import Link from '@lucide/svelte/icons/link'
+  import Lock from '@lucide/svelte/icons/lock'
   import QrCode from '@lucide/svelte/icons/qr-code'
+  import Wifi from '@lucide/svelte/icons/wifi'
   import Badge from '../../lib/components/Badge.svelte'
   import Button from '../../lib/components/Button.svelte'
+  import Card from '../../lib/components/Card.svelte'
   import EmptyState from '../../lib/components/EmptyState.svelte'
   import IconButton from '../../lib/components/IconButton.svelte'
   import SegmentedControl from '../../lib/components/SegmentedControl.svelte'
@@ -78,6 +83,16 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
   const svgURL = $derived(code ? 'data:image/svg+xml;base64,' + btoa(code.svg) : '')
+  const levels: { value: QRLevel; share: string }[] = [
+    { value: 'L', share: '7%' },
+    { value: 'M', share: '15%' },
+    { value: 'Q', share: '25%' },
+    { value: 'H', share: '30%' },
+  ]
+  const title = $derived(kind === 'wifi' ? wifi.ssid : kind === 'totp' ? totp.issuer || totp.account : 'Text or link')
+  const lead = $derived(
+    kind === 'wifi' ? `${wifi.security === 'none' ? 'Open' : wifi.security} · scan to join` : kind === 'totp' ? `${totp.digits} digits every ${totp.period} s · scan to add` : 'Scan to read',
+  )
   const sample = () => ((kind = 'text'), (text = 'https://example.com/welcome'))
 
   toolShortcuts(() => active, { run: () => job.run(call()), copy: () => code && copyText(code.payload, 'Encoded text'), clear: () => ((text = ''), job.reset()) })
@@ -91,50 +106,47 @@
 <ToolLayout {tool}>
   {#snippet controls()}
     <ToolTabs {tool} />
-    <SegmentedControl
-      label="What"
-      bind:value={kind}
-      options={[
-        { value: 'text', label: 'Text or link' },
-        { value: 'wifi', label: 'Wi-Fi', title: 'A phone joins the network by scanning' },
-        { value: 'totp', label: 'Authenticator', title: 'Set up a TOTP account in an authenticator app' },
-      ]}
-    />
-    <Select
-      label="Error correction"
-      bind:value={level}
-      items={[
-        { value: 'L', label: 'Level L · 7%' },
-        { value: 'M', label: 'Level M · 15%' },
-        { value: 'Q', label: 'Level Q · 25%' },
-        { value: 'H', label: 'Level H · 30%' },
-      ]}
-    />
   {/snippet}
   {#snippet input()}
     <Pane title={kind === 'wifi' ? 'Network' : kind === 'totp' ? 'Account' : 'Text'}>
+      {#snippet actions()}
+        <SegmentedControl
+          label="What"
+          soft
+          bind:value={kind}
+          options={[
+            { value: 'text', label: 'Text or link', icon: Link },
+            { value: 'wifi', label: 'Wi-Fi', icon: Wifi, title: 'A phone joins the network by scanning' },
+            { value: 'totp', label: 'Authenticator', icon: Lock, title: 'Set up a TOTP account in an authenticator app' },
+          ]}
+        />
+      {/snippet}
       <div class="form">
         {#if kind === 'text'}
           <textarea bind:value={text} placeholder="A link, a message, anything up to 2953 bytes" spellcheck="false" aria-label="Text to encode"></textarea>
         {:else if kind === 'wifi'}
           <label>Network name (SSID)<input class="text" bind:value={wifi.ssid} spellcheck="false" /></label>
-          <label>
-            Security
-            <Select
+          <div class="field">
+            <span class="lbl">Security</span>
+            <SegmentedControl
               label="Security"
+              soft
               bind:value={wifi.security}
-              items={[
+              options={[
                 { value: 'WPA', label: 'WPA / WPA2 / WPA3' },
                 { value: 'WEP', label: 'WEP (old)' },
-                { value: 'none', label: 'None (open network)' },
+                { value: 'none', label: 'None (open)', title: 'An open network, with no password' },
               ]}
             />
-          </label>
+          </div>
           {#if wifi.security !== 'none'}
             <label>Password<input class="text" type={showSecret ? 'text' : 'password'} bind:value={wifi.password} spellcheck="false" autocomplete="off" /></label>
             <Toggle label="Show the password" bind:checked={showSecret} />
           {/if}
-          <Toggle label="Hidden network" bind:checked={wifi.hidden} />
+          <Card class="row">
+            <span class="rowtext"><strong>Hidden network</strong><span>It doesn't announce its name</span></span>
+            <Toggle label="Hidden network" bind:checked={wifi.hidden} />
+          </Card>
         {:else}
           <label>Issuer (the service)<input class="text" bind:value={totp.issuer} placeholder="Example Co" spellcheck="false" /></label>
           <label>Account<input class="text" bind:value={totp.account} placeholder="ann@example.com" spellcheck="false" /></label>
@@ -142,7 +154,7 @@
             Secret (base32)
             <span class="with">
               <input class="text" type={showSecret ? 'text' : 'password'} bind:value={totp.secret} placeholder="JBSWY3DPEHPK3PXP" spellcheck="false" autocomplete="off" />
-              <IconButton icon={Dices} label="A new random secret" size="sm" onclick={randomSecret} />
+              <IconButton icon={Dices} label="A new random secret" size="sm" box onclick={randomSecret} />
             </span>
           </label>
           <Toggle label="Show the secret" bind:checked={showSecret} />
@@ -153,6 +165,19 @@
           </div>
           <p class="hint">Anyone who scans this code can make the codes. Keep the secret where your service keeps it; codec doesn't store it.</p>
         {/if}
+
+        <div class="field">
+          <span class="lbl">Error correction</span>
+          <div class="levels" role="radiogroup" aria-label="Error correction" tabindex="-1" onkeydown={(e) => radioKeys(e, (i) => (level = levels[i].value))}>
+            {#each levels as l (l.value)}
+              <button type="button" role="radio" aria-checked={level === l.value} tabindex={level === l.value ? 0 : -1} class="level" class:on={level === l.value} onclick={() => (level = l.value)}>
+                <strong>{l.value}</strong>
+                <span>{l.share}</span>
+              </button>
+            {/each}
+          </div>
+          <span class="note">Higher levels survive more damage or a logo on top, but make a denser code.</span>
+        </div>
       </div>
     </Pane>
   {/snippet}
@@ -162,20 +187,22 @@
         {#if code}<Badge>v{code.version} · {code.level}</Badge>{/if}
         {#if job.busy}<Working />{/if}
       {/snippet}
-      {#snippet actions()}
-        <Button size="sm" variant="ghost" icon={Download} disabled={!code} onclick={() => save('png')}>PNG</Button>
-        <Button size="sm" variant="ghost" icon={Download} disabled={!code} onclick={() => save('svg')}>SVG</Button>
-        <IconButton icon={Copy} tone="copy" label="Copy the encoded text" shortcut="Alt+C" size="sm" disabled={!code} onclick={() => code && copyText(code.payload, 'Encoded text')} />
-      {/snippet}
       {#if job.error}
         <ErrorBanner error={job.error} />
       {:else if code}
         <div class="preview">
-          <img src={svgURL} alt="QR code" />
+          <div class="card"><img src={svgURL} alt="QR code" /></div>
+          <strong class="name">{title}</strong>
+          <span class="caption">{lead} · version {code.version} · {code.size} × {code.size}</span>
           <code class="payload" class:masked={kind !== 'text' && !showSecret}>{kind !== 'text' && !showSecret ? 'The encoded text holds a secret: show it to see it' : code.payload}</code>
+          <div class="buttons">
+            <Button variant="primary" icon={Download} onclick={() => save('png')}>PNG</Button>
+            <Button icon={Download} onclick={() => save('svg')}>SVG</Button>
+            <Button icon={Copy} tone="copy" title="Copy the encoded text (Alt+C)" onclick={() => copyText(code.payload, 'Encoded text')}>Copy text</Button>
+          </div>
         </div>
       {:else}
-        <EmptyState icon={QrCode} title="The code appears here" description="Scan it with a phone camera to check. Higher levels survive more damage or a logo on top, but make a denser code.">
+        <EmptyState icon={QrCode} title="The code appears here" description="Scan it with a phone camera to check.">
           <Button size="sm" onclick={sample}>Try a sample</Button>
         </EmptyState>
       {/if}
@@ -193,11 +220,15 @@
     padding: var(--s-3) var(--s-4);
     overflow: auto;
   }
-  label {
+  label,
+  .field {
     display: flex;
     flex-direction: column;
     gap: var(--s-1);
     font-size: var(--fs-sm);
+    color: var(--fg-1);
+  }
+  .lbl {
     color: var(--fg-1);
   }
   textarea {
@@ -209,7 +240,7 @@
     color: var(--fg-0);
     background: var(--bg-0);
     border: 1px solid var(--border-strong);
-    border-radius: var(--r-sm);
+    border-radius: var(--r-md);
     resize: none;
   }
   .text {
@@ -221,7 +252,7 @@
     color: var(--fg-0);
     background: var(--bg-0);
     border: 1px solid var(--border-strong);
-    border-radius: var(--r-sm);
+    border-radius: var(--r-md);
   }
   textarea:focus,
   .text:focus {
@@ -232,6 +263,7 @@
     display: flex;
     align-items: center;
     gap: var(--s-1);
+    max-width: 420px;
   }
   .with .text {
     flex: 1;
@@ -241,9 +273,68 @@
     flex-wrap: wrap;
     gap: var(--s-2);
   }
+  .form :global(.row) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-3);
+    max-width: 420px;
+    padding: var(--s-2) var(--s-3);
+  }
+  .rowtext {
+    display: flex;
+    flex-direction: column;
+    font-size: var(--fs-sm);
+  }
+  .rowtext strong {
+    color: var(--fg-0);
+  }
+  .rowtext span {
+    font-size: var(--fs-xs);
+    color: var(--fg-2);
+  }
   .hint {
     margin: 0;
     font-size: var(--fs-sm);
+    color: var(--fg-2);
+  }
+  .levels {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 96px));
+    gap: var(--s-2);
+  }
+  .level {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: var(--s-2);
+    color: var(--fg-1);
+    background: var(--bg-0);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-md);
+    cursor: pointer;
+  }
+  .level strong {
+    font-size: var(--fs-lg);
+    color: var(--fg-0);
+  }
+  .level span {
+    font-size: var(--fs-xs);
+  }
+  .level:hover {
+    border-color: var(--accent);
+  }
+  .level.on {
+    color: var(--tool-accent);
+    background: var(--tool-accent-soft);
+    border-color: var(--tool-accent);
+  }
+  .level.on strong {
+    color: var(--tool-accent);
+  }
+  .note {
+    font-size: var(--fs-xs);
     color: var(--fg-2);
   }
   .preview {
@@ -253,19 +344,39 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: var(--s-3);
+    gap: var(--s-2);
     padding: var(--s-4);
     overflow: auto;
+    background: var(--tool-wash);
+  }
+  .card {
+    display: flex;
+    padding: var(--s-2);
+    background: var(--bg-0);
+    border: var(--s-1) solid var(--tool-line);
+    border-radius: var(--r-xl);
   }
   img {
-    width: min(320px, 100%);
+    width: min(280px, 60vw);
     aspect-ratio: 1;
     image-rendering: pixelated;
     border-radius: var(--r-md);
   }
+  .name {
+    margin-top: var(--s-2);
+    font-size: var(--fs-xl);
+    font-weight: var(--fw-bold);
+    color: var(--fg-0);
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+  .caption {
+    font-size: var(--fs-sm);
+    color: var(--fg-2);
+  }
   .payload {
     max-width: 100%;
-    font-size: var(--fs-sm);
+    font-size: var(--fs-xs);
     color: var(--fg-1);
     overflow-wrap: anywhere;
     text-align: center;
@@ -273,5 +384,12 @@
   .payload.masked {
     font-family: inherit;
     color: var(--fg-2);
+  }
+  .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--s-2);
+    margin-top: var(--s-2);
   }
 </style>

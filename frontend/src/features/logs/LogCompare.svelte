@@ -3,12 +3,19 @@
   import ArrowRight from '@lucide/svelte/icons/arrow-right'
   import CircleCheck from '@lucide/svelte/icons/circle-check'
   import ClipboardCopy from '@lucide/svelte/icons/clipboard-copy'
+  import ExternalLink from '@lucide/svelte/icons/external-link'
+  import FileText from '@lucide/svelte/icons/file-text'
+  import GitCompareArrows from '@lucide/svelte/icons/git-compare-arrows'
   import RefreshCw from '@lucide/svelte/icons/refresh-cw'
   import X from '@lucide/svelte/icons/x'
+  import Badge from '../../lib/components/Badge.svelte'
   import Button from '../../lib/components/Button.svelte'
+  import Card from '../../lib/components/Card.svelte'
   import EmptyState from '../../lib/components/EmptyState.svelte'
   import SegmentedControl from '../../lib/components/SegmentedControl.svelte'
+  import Tile from '../../lib/components/Tile.svelte'
   import type { LogDiffItem, LogRow, LogSourceDiff } from '../../lib/api/logs'
+  import { hueVar, type Hue } from '../../lib/tools'
   import { copyText } from '../../lib/utils/clipboard'
   import { count, formatSpan, formatStamp, formatTime } from './format'
   import { maskSecrets } from './mask'
@@ -18,7 +25,8 @@
   // messages only one of them logged, the ones logged much more or less
   // often, and each source's time. Messages are matched with their
   // numbers, IDs and times masked (decision 88). Any item opens its
-  // entry in either tab.
+  // entry in either tab. This run is drawn in the tool's colour, the
+  // other in cyan.
   interface Props {
     onjump: (i: number) => void // in this tab
   }
@@ -31,17 +39,20 @@
   const other = $derived(c.other)
   const open = $derived(logTabs.list.includes(other) && !!other.opened)
   const name = $derived(open ? other.title : c.name)
+  const otherHue = hueVar('cyan')
+  const sourceHues: Hue[] = ['indigo', 'cyan', 'teal', 'violet', 'pink', 'peach', 'orchid']
+  const levelBadge: Record<string, 'err' | 'warn' | 'info' | 'neutral'> = { fatal: 'err', error: 'err', warn: 'warn', info: 'info' }
 
   type List = 'new' | 'missing' | 'changed' | 'sources'
   let list = $state<List | null>(null)
   const lists = $derived(
     d
       ? ([
-          { value: 'new', label: `New here ${count((d.new?.length ?? 0) + d.more[0])}`, title: 'Messages only this run logged' },
-          { value: 'missing', label: `Missing here ${count((d.missing?.length ?? 0) + d.more[1])}`, title: 'Messages only the other run logged: a step that didn’t happen' },
-          { value: 'changed', label: `More or less often ${count((d.changed?.length ?? 0) + d.more[2])}`, title: 'In both runs, logged at least half as often again, or a third less' },
-          ...(d.sources?.length ? [{ value: 'sources', label: `Sources ${d.sources.length}`, title: 'Each pod, container or file in both runs' }] : []),
-        ] as { value: List; label: string; title: string }[])
+          { value: 'new', label: 'New here', count: (d.new?.length ?? 0) + d.more[0], title: 'Messages only this run logged' },
+          { value: 'missing', label: 'Missing here', count: (d.missing?.length ?? 0) + d.more[1], title: 'Messages only the other run logged: a step that didn’t happen' },
+          { value: 'changed', label: 'More or less often', count: (d.changed?.length ?? 0) + d.more[2], title: 'In both runs, logged at least half as often again, or a third less' },
+          ...(d.sources?.length ? [{ value: 'sources', label: 'Sources', count: d.sources.length, title: 'Each pod, container or file in both runs' }] : []),
+        ] as { value: List; label: string; count: number; title: string }[])
       : [],
   )
   // The first list with something in it, until one is picked.
@@ -74,13 +85,35 @@
   /** A source that took much longer here: half as long again, and 2 s more. */
   const slower = (s: LogSourceDiff) => s.first[0] >= 0 && s.first[1] >= 0 && s.seconds[0] >= s.seconds[1] * 1.5 && s.seconds[0] - s.seconds[1] >= 2
   const faster = (s: LogSourceDiff) => s.first[0] >= 0 && s.first[1] >= 0 && s.seconds[1] >= s.seconds[0] * 1.5 && s.seconds[1] - s.seconds[0] >= 2
+  const longestSource = $derived(Math.max(1, ...(d?.sources ?? []).flatMap((s) => s.seconds)))
 
   const plural = (n: number, one: string, many = one + 's') => `${count(n)} ${n === 1 ? one : many}`
 
-  function delta(a: number, b: number): string {
-    const n = a - b
-    return n === 0 ? '' : n > 0 ? `+${count(n)}` : `−${count(-n)}`
-  }
+  // The runs side by side, each number with its difference: errors and
+  // warnings in their colours when this run has more, ok when fewer.
+  type Metric = { label: string; a: number; b: number; show: (n: number) => string; delta: string; tone: 'ok' | 'warn' | 'err' | 'neutral'; title?: string }
+  const metrics = $derived.by((): Metric[] => {
+    if (!d) return []
+    const [x, y] = d.runs
+    const m = (label: string, a: number, b: number, worse: 'warn' | 'err' | 'neutral', show = count, title?: string): Metric => ({
+      label,
+      a,
+      b,
+      show,
+      title,
+      delta: a === b ? '' : a > b ? `+${show(a - b)}` : `−${show(b - a)}`,
+      tone: a === b || worse === 'neutral' ? 'neutral' : a > b ? worse : 'ok',
+    })
+    // A run with no times took an unknown while, not none: no difference.
+    const unknown = (x: Metric): Metric => ({ ...x, delta: '', tone: 'neutral' })
+    return [
+      m('Entries', x.entries, y.entries, 'neutral'),
+      m('Errors', x.errors, y.errors, 'err'),
+      m('Warnings', x.warnings, y.warnings, 'warn'),
+      m('Messages', x.messages, y.messages, 'neutral', count, 'Different messages, with numbers, IDs and times masked'),
+      ...(x.seconds > 0 || y.seconds > 0 ? [x.seconds > 0 && y.seconds > 0 ? m('Took', x.seconds, y.seconds, 'warn', (s: number) => took(s)) : unknown(m('Took', x.seconds, y.seconds, 'warn', (s: number) => took(s)))] : []),
+    ]
+  })
 
   // The comparison in a few lines, for a ticket or a chat (secrets masked).
   function report(): string {
@@ -124,27 +157,51 @@
   }
 </script>
 
-{#snippet first(r: LogRow | null, v: LogViewer, mine: boolean)}
-  {#if r}
-    <button type="button" class="first lv-{r.level || 'none'}" disabled={!mine && !open} title={mine ? 'Show it in this tab' : 'Show it in the other tab'} onclick={() => (mine ? onjump(r.i) : there(r.i))}>
-      <span class="who">{mine ? 'This run' : 'Other run'}</span>
-      <span class="t">{when(r, v)}</span>
-      <span class="lv">{r.level || ''}</span>
-      <span class="m">{(r.message || r.error || '').split('\n')[0]}</span>
-    </button>
-  {:else}
-    <p class="first none"><span class="who">{mine ? 'This run' : 'Other run'}</span><span class="m muted">{mine ? 'logs nothing the other run doesn’t' : 'logs nothing this run doesn’t'}</span></p>
-  {/if}
+{#snippet pair(a: number, b: number, max: number)}
+  <span class="pair">
+    <span class="bar"><i style:width="{Math.max((a / Math.max(max, 1)) * 100, a ? 3 : 0)}%"></i></span>
+    <span class="bar other"><i style:width="{Math.max((b / Math.max(max, 1)) * 100, b ? 3 : 0)}%"></i></span>
+  </span>
 {/snippet}
 
-<div class="compare">
-  <div class="bar">
-    <span class="title">This run compared with
-      <button type="button" class="tablink" disabled={!open} title="Go to its tab" onclick={() => open && logTabs.select(other)}>{name}</button></span>
+{#snippet first(r: LogRow | null, v: LogViewer, mine: boolean)}
+  <Card hue class="first {mine ? '' : 'hued'}" style={mine ? undefined : `--tool: ${otherHue}`}>
+    <div class="first-h">
+      <Badge tone="accent" solid>{mine ? 'This run' : 'Other run'}</Badge>
+      {#if r}
+        <span class="at">{when(r, v)} · entry {count(r.i + 1)}</span>
+        {#if r.level}<Badge tone={levelBadge[r.level] ?? 'neutral'}>{r.level.toUpperCase()}</Badge>{/if}
+      {/if}
+    </div>
+    {#if r}
+      <p class="m">{(r.message || r.error || '').split('\n')[0]}</p>
+      <div class="first-f">
+        <span class="muted">{mine ? 'Not in the other run.' : 'Not in this run.'}</span>
+        <span class="spacer"></span>
+        {#if mine}
+          <Button size="sm" tone="open" icon={ArrowRight} onclick={() => onjump(r.i)}>Show in Entries</Button>
+        {:else}
+          <Button size="sm" tone="open" icon={ExternalLink} disabled={!open} onclick={() => there(r.i)}>Open that tab</Button>
+        {/if}
+      </div>
+    {:else}
+      <p class="muted">{mine ? 'Logs nothing the other run doesn’t.' : 'Logs nothing this run doesn’t.'}</p>
+    {/if}
+  </Card>
+{/snippet}
+
+<div class="compare" style:--other={otherHue}>
+  <div class="bar-h">
+    <Tile icon={GitCompareArrows} solid />
+    <div class="title">
+      <span>This run compared with
+        <button type="button" class="tablink hued" style:--tool={otherHue} disabled={!open} title="Go to its tab" onclick={() => open && logTabs.select(other)}>{name}</button></span>
+      <span class="muted">Matched by message, with numbers, IDs and times masked</span>
+    </div>
     <span class="spacer"></span>
     {#if d}<Button size="sm" icon={ClipboardCopy} tone="copy" onclick={copy}>Copy as text</Button>{/if}
-    {#if open}<Button size="sm" variant="ghost" icon={RefreshCw} disabled={c.loading} onclick={() => viewer.compareWith(other)}>Compare again</Button>{/if}
-    <Button size="sm" variant="ghost" icon={X} onclick={() => (viewer.compare = null)}>Stop comparing</Button>
+    {#if open}<Button size="sm" icon={RefreshCw} tone="run" disabled={c.loading} onclick={() => viewer.compareWith(other)}>Compare again</Button>{/if}
+    <Button size="sm" variant="ghost" icon={X} tone="clear" onclick={() => (viewer.compare = null)}>Stop comparing</Button>
   </div>
 
   {#if !open}
@@ -153,83 +210,101 @@
     <p class="note">A log changed since this comparison (files added or removed): compare again for what it says now.</p>
   {/if}
 
-  <div class="body">
-    {#if c.loading}
-      <p class="muted pad">Comparing…</p>
-    {:else if c.error}
-      <ErrorNote message={c.error} />
-    {:else if d}
-      <div class="runs">
-        <span></span><span class="h">This run</span><span class="h">Other run</span><span></span>
-        {#each [['Entries', 'entries'], ['Errors', 'errors'], ['Warnings', 'warnings'], ['Messages', 'messages']] as [label, k] (k)}
-          {@const a = d.runs[0][k as 'entries']}
-          {@const b = d.runs[1][k as 'entries']}
-          <span class="k" title={k === 'messages' ? 'Different messages, with numbers, IDs and times masked' : undefined}>{label}</span>
-          <span class:bad={k === 'errors' && a > b}>{count(a)}</span><span>{count(b)}</span><span class="muted">{delta(a, b)}</span>
-        {/each}
-        {#if d.runs[0].seconds > 0 || d.runs[1].seconds > 0}
-          <span class="k">Took</span><span>{took(d.runs[0].seconds)}</span><span>{took(d.runs[1].seconds)}</span>
-          <span class="muted">{d.runs[0].seconds && d.runs[1].seconds && d.runs[0].seconds !== d.runs[1].seconds ? (d.runs[0].seconds > d.runs[1].seconds ? '+' : '') + formatSpan((d.runs[0].seconds - d.runs[1].seconds) * 1000) : ''}</span>
-        {/if}
-      </div>
+  {#if c.loading}
+    <p class="muted pad">Comparing…</p>
+  {:else if c.error}
+    <ErrorNote message={c.error} />
+  {:else if d}
+    <div class="metrics">
+      {#each metrics as m (m.label)}
+        <Card>
+          <div class="metric-h">
+            <span class="cap" title={m.title}>{m.label}</span>
+            <span class="spacer"></span>
+            {#if m.delta}<Badge tone={m.tone}>{m.delta}</Badge>{/if}
+          </div>
+          <div class="vs">
+            <span class="who">This run</span>
+            <span class="bar"><i style:width="{Math.max((m.a / Math.max(m.a, m.b, 1)) * 100, m.a ? 3 : 0)}%"></i></span>
+            <span class="v">{m.show(m.a)}</span>
+            <span class="who">Other run</span>
+            <span class="bar other"><i style:width="{Math.max((m.b / Math.max(m.a, m.b, 1)) * 100, m.b ? 3 : 0)}%"></i></span>
+            <span class="v">{m.show(m.b)}</span>
+          </div>
+        </Card>
+      {/each}
+    </div>
 
-      {#if same}
-        <EmptyState icon={CircleCheck} title="These runs log the same messages" description="With numbers, IDs and times masked, each message is in both, about as often." />
-      {:else}
-        <div class="firsts">
-          <h3>First difference <span class="muted">the first entry whose message the other run never logs</span></h3>
+    {#if same}
+      <EmptyState icon={CircleCheck} title="These runs log the same messages" description="With numbers, IDs and times masked, each message is in both, about as often." />
+    {:else}
+      <div class="split">
+        <section class="firsts">
+          <span class="cap">First difference</span>
           {@render first(d.firstRows[0], viewer, true)}
           {@render first(d.firstRows[1], other, false)}
-        </div>
+        </section>
 
-        <div class="pick">
-          <SegmentedControl label="Differences" options={lists} value={shown} onchange={(v) => (list = v)} />
-        </div>
-
-        <div class="list">
-          {#if shown === 'sources'}
-            <div class="row src head"><span>Source</span><span>Entries</span><span>Errors</span><span>Took</span><span></span></div>
-            {#each d.sources ?? [] as s, k (k)}
-              {@const here = s.first[0] >= 0}
-              <div class="row src">
-                <button type="button" class="text" disabled={!here && !open} title={here ? 'Its first entry, in this tab' : 'Its first entry, in the other tab'} onclick={() => (here ? onjump(s.first[0]) : there(s.first[1]))}>{s.name[0] || s.name[1]}</button>
-                <span class="num">{count(s.entries[0])} <span class="muted">/ {count(s.entries[1])}</span></span>
-                <span class="num" class:bad={s.errors[0] > s.errors[1]}>{count(s.errors[0])} <span class="muted">/ {count(s.errors[1])}</span></span>
-                <span class="num" class:bad={slower(s)}>{took(s.seconds[0])} <span class="muted">/ {took(s.seconds[1])}</span></span>
-                <span class="tag">
-                  {#if !here}<span class="badge warn">Only in the other run</span>
-                  {:else if s.first[1] < 0}<span class="badge">Only here</span>
-                  {:else if slower(s)}<span class="badge bad">Slower</span>
-                  {:else if faster(s)}<span class="badge">Faster</span>{/if}
-                </span>
-              </div>
-            {/each}
-          {:else if !items.length}
-            <p class="muted pad">
-              {shown === 'new' ? 'Every message of this run is in the other too.' : shown === 'missing' ? 'Every message of the other run is in this one too.' : 'No message is logged much more or less often.'}
-            </p>
-          {:else}
-            <div class="row head"><span>Level</span><span>Message</span><span>{shown === 'changed' ? 'Here / there' : 'Count'}</span><span></span></div>
-            {#each items as x, k (k)}
-              {@const mine = x.first[0] >= 0}
-              <div class="row lv-{x.level || 'none'}">
-                <span class="lv">{x.level || ''}</span>
-                <button type="button" class="text" disabled={!mine && !open} title="Matched as: {x.text}" onclick={() => (mine ? onjump(x.first[0]) : there(x.first[1]))}>{x.sample}</button>
-                <span class="num">
-                  {#if shown === 'changed'}{count(x.count[0])} <span class="muted">/ {count(x.count[1])}</span>{:else}{count(x.count[0] || x.count[1])}{/if}
-                </span>
-                <span class="go">
-                  {#if x.first[0] >= 0}<button type="button" onclick={() => onjump(x.first[0])} title="Its first entry, in this tab">Here</button>{/if}
-                  {#if x.first[1] >= 0}<button type="button" disabled={!open} onclick={() => there(x.first[1])} title="Its first entry, in the other tab">There <ArrowRight size={11} /></button>{/if}
-                </span>
-              </div>
-            {/each}
-            {#if left}<p class="muted pad">… and {count(left)} more; errors and warnings come first.</p>{/if}
-          {/if}
-        </div>
-      {/if}
+        <section class="pane">
+          <div class="pane-h">
+            <span class="cap">Differences</span>
+            <SegmentedControl soft label="Differences" options={lists} value={shown} onchange={(v) => (list = v)} />
+          </div>
+          <div class="list">
+            {#if shown === 'sources'}
+              <div class="row src head"><span>Source</span><span>Entries</span><span>Errors</span><span>Took</span><span></span></div>
+              {#each d.sources ?? [] as s, k (k)}
+                {@const here = s.first[0] >= 0}
+                <div class="row src">
+                  <span class="who-src hued" style:--tool={hueVar(sourceHues[k % sourceHues.length])}>
+                    <Tile icon={FileText} size="sm" />
+                    <button type="button" class="text" disabled={!here && !open} title={here ? 'Its first entry, in this tab' : 'Its first entry, in the other tab'} onclick={() => (here ? onjump(s.first[0]) : there(s.first[1]))}>{s.name[0] || s.name[1]}</button>
+                  </span>
+                  <span class="num">{count(s.entries[0])} <span class="muted">/ {count(s.entries[1])}</span></span>
+                  <span class="num" class:bad={s.errors[0] > s.errors[1]}>{count(s.errors[0])} <span class="muted">/ {count(s.errors[1])}</span></span>
+                  <span class="took">
+                    {@render pair(s.seconds[0], s.seconds[1], longestSource)}
+                    <span class="num">{took(s.seconds[0])} <span class="muted">vs {took(s.seconds[1])}</span></span>
+                  </span>
+                  <span class="tag">
+                    {#if !here}<Badge tone="info">Only in the other run</Badge>
+                    {:else if s.first[1] < 0}<Badge>Only here</Badge>
+                    {:else if slower(s)}<Badge tone="warn">Slower</Badge>
+                    {:else if faster(s)}<Badge tone="ok">Faster</Badge>{/if}
+                  </span>
+                </div>
+              {/each}
+            {:else if !items.length}
+              <p class="muted pad">
+                {shown === 'new' ? 'Every message of this run is in the other too.' : shown === 'missing' ? 'Every message of the other run is in this one too.' : 'No message is logged much more or less often.'}
+              </p>
+            {:else}
+              <div class="row head"><span>Level</span><span>Message</span><span>{shown === 'changed' ? 'Here / there' : 'Count'}</span><span></span></div>
+              {#each items as x, k (k)}
+                {@const mine = x.first[0] >= 0}
+                <div class="row">
+                  <span>{#if x.level}<Badge tone={levelBadge[x.level] ?? 'neutral'}>{x.level.toUpperCase()}</Badge>{/if}</span>
+                  <button type="button" class="text" disabled={!mine && !open} title="Matched as: {x.text}" onclick={() => (mine ? onjump(x.first[0]) : there(x.first[1]))}>{x.sample}</button>
+                  <span class="num">
+                    {#if shown === 'changed'}{count(x.count[0])} <span class="muted">/ {count(x.count[1])}</span>{:else}{count(x.count[0] || x.count[1])}{/if}
+                  </span>
+                  <span class="go">
+                    {#if x.first[0] >= 0}<Button size="sm" variant="ghost" tone="open" title="Its first entry, in this tab" onclick={() => onjump(x.first[0])}>Here</Button>{/if}
+                    {#if x.first[1] >= 0}<Button size="sm" variant="ghost" tone="open" icon={ArrowRight} disabled={!open} title="Its first entry, in the other tab" onclick={() => there(x.first[1])}>There</Button>{/if}
+                  </span>
+                </div>
+              {/each}
+              {#if left}<p class="muted pad">… and {count(left)} more; errors and warnings come first.</p>{/if}
+            {/if}
+          </div>
+          <div class="legend">
+            <span class="sw"></span>This run
+            <span class="sw other"></span>Other run
+          </div>
+        </section>
+      </div>
     {/if}
-  </div>
+  {/if}
 </div>
 
 <style>
@@ -237,28 +312,32 @@
     height: 100%;
     display: flex;
     flex-direction: column;
+    gap: var(--s-3);
     min-height: 0;
-    background: var(--bg-1);
-    border: 1px solid var(--border);
-    border-radius: var(--r-md);
-    overflow: hidden;
+    overflow: auto;
   }
-  .bar {
+  .bar-h {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--s-2);
-    padding: var(--s-2) var(--s-3);
-    border-bottom: 1px solid var(--border);
+    gap: var(--s-2) var(--s-3);
   }
   .title {
-    font-size: var(--fs-sm);
-    color: var(--fg-1);
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    font-size: var(--fs-md);
+    font-weight: var(--fw-semibold);
+  }
+  .title .muted {
+    font-size: var(--fs-xs);
+    font-weight: var(--fw-regular);
   }
   .tablink {
     padding: 0;
+    font-family: var(--font-mono);
     font-weight: var(--fw-semibold);
-    color: var(--accent);
+    color: var(--tool-ink);
     background: none;
     border: none;
   }
@@ -276,11 +355,12 @@
     padding: var(--s-2) var(--s-3);
     font-size: var(--fs-sm);
     color: var(--warn);
-    border-bottom: 1px solid var(--border);
+    background: var(--warn-soft);
+    border-radius: var(--r-md);
   }
   .pad {
     margin: 0;
-    padding: var(--s-3);
+    padding: var(--s-3) var(--s-4);
     font-size: var(--fs-sm);
   }
   .muted {
@@ -290,122 +370,166 @@
     color: var(--err);
     font-weight: var(--fw-semibold);
   }
-  .runs {
-    display: grid;
-    grid-template-columns: max-content max-content max-content max-content;
-    gap: 2px var(--s-5);
-    padding: var(--s-2) var(--s-3);
-    font-size: var(--fs-sm);
-    font-variant-numeric: tabular-nums;
-    border-bottom: 1px solid var(--border);
-  }
-  .runs .h {
+  .cap {
     font-size: var(--fs-xs);
     font-weight: var(--fw-semibold);
-    color: var(--fg-2);
-  }
-  .runs .k {
-    color: var(--fg-2);
-  }
-  .firsts {
-    padding: var(--s-2) var(--s-3);
-    border-bottom: 1px solid var(--border);
-  }
-  h3 {
-    margin: 0 0 var(--s-1);
-    font-size: var(--fs-xs);
-    font-weight: var(--fw-semibold);
+    letter-spacing: 0.06em;
     text-transform: uppercase;
-    letter-spacing: 0.04em;
     color: var(--fg-2);
   }
-  h3 .muted {
-    font-weight: var(--fw-regular);
-    text-transform: none;
-    letter-spacing: 0;
-  }
-  .first {
+
+  .metrics {
     display: grid;
-    grid-template-columns: 72px 96px 44px minmax(0, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: var(--s-3);
+  }
+  .metrics :global(.card) {
+    display: flex;
+    flex-direction: column;
     gap: var(--s-2);
-    align-items: baseline;
-    width: 100%;
-    margin: 0;
-    padding: 2px var(--s-1);
-    font-family: var(--font-mono);
-    font-size: var(--fs-sm);
-    text-align: left;
-    color: var(--fg-0);
-    background: none;
-    border: none;
-    border-radius: var(--r-sm);
+    padding: var(--s-3) var(--s-4);
   }
-  button.first:hover:not(:disabled) {
-    background: var(--bg-2);
+  .metric-h {
+    display: flex;
+    align-items: center;
   }
-  .first.none {
-    grid-template-columns: 72px minmax(0, 1fr);
+  .vs {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    gap: var(--s-1) var(--s-2);
+    align-items: center;
   }
   .who {
-    font-family: var(--font-ui);
     font-size: var(--fs-xs);
     color: var(--fg-2);
   }
-  .first .t {
+  .v {
+    font-family: var(--font-mono);
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-semibold);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .bar {
+    display: block;
+    height: var(--s-2);
+    overflow: hidden;
+    background: var(--bg-3);
+    border-radius: var(--r-full);
+  }
+  .bar i,
+  .sw {
+    display: block;
+    height: 100%;
+    background: var(--tool-accent);
+    border-radius: var(--r-full);
+  }
+  /* The other run in its own colour; with tool colours off, grey beside
+     this run's accent, so the two still tell apart. */
+  .bar.other i,
+  .sw.other {
+    background: color-mix(in oklab, var(--other) var(--tint-tool), var(--fg-2));
+  }
+
+  .split {
+    flex: 1 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-3);
+    min-height: 0;
+  }
+  .firsts {
+    flex: 0 1 400px;
+    min-width: 300px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-2);
+  }
+  .firsts :global(.card) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-2);
+    padding: var(--s-3) var(--s-4);
+  }
+  .first-h,
+  .first-f {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-2);
+  }
+  .at {
+    font-family: var(--font-mono);
+    font-size: var(--fs-xs);
     color: var(--fg-2);
   }
-  .first .m {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .m {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: var(--fs-sm);
+    overflow-wrap: anywhere;
   }
-  /* Below the bar everything scrolls as one, so a short panel still
-     reaches the lists; the list picker stays in view. */
-  .body {
+  .first-f .muted,
+  .firsts p.muted {
+    margin: 0;
+    font-size: var(--fs-xs);
+  }
+
+  .pane {
+    flex: 1 1 520px;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 240px;
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--tool-accent);
+    border-radius: var(--r-lg);
+    overflow: hidden;
+  }
+  .pane-h {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-2) var(--s-3);
+    padding: var(--s-2) var(--s-4);
+    border-bottom: 1px solid var(--border);
+  }
+  .list {
     flex: 1;
     min-height: 0;
     overflow: auto;
   }
-  .pick {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    padding: var(--s-2) var(--s-3) var(--s-1);
-    background: var(--bg-1);
-    border-bottom: 1px solid var(--border);
-  }
   .row {
     display: grid;
-    grid-template-columns: 52px minmax(0, 1fr) 100px auto;
+    grid-template-columns: 64px minmax(0, 1fr) 100px auto;
     gap: var(--s-3);
     align-items: center;
-    padding: 3px var(--s-3);
+    min-height: calc(var(--control-h) + var(--s-1));
+    padding: 0 var(--s-4);
     font-size: var(--fs-sm);
     border-bottom: 1px solid var(--border);
   }
   .row.src {
-    grid-template-columns: minmax(0, 1fr) 110px 90px 160px 150px;
+    grid-template-columns: minmax(0, 1fr) 100px 80px minmax(160px, 220px) 150px;
+  }
+  .row:not(.head):hover {
+    background: var(--bg-3);
   }
   .head {
+    min-height: 0;
+    padding-block: var(--s-2);
     font-size: var(--fs-xs);
     font-weight: var(--fw-semibold);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
     color: var(--fg-2);
   }
-  .lv-error,
-  .lv-fatal {
-    --lv: var(--err);
-  }
-  .lv-warn {
-    --lv: var(--warn);
-  }
-  .lv-info {
-    --lv: var(--info);
-  }
-  .lv {
-    font-size: var(--fs-xs);
-    text-transform: uppercase;
-    font-weight: var(--fw-semibold);
-    color: var(--lv, var(--fg-2));
+  .who-src {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    min-width: 0;
   }
   .text {
     min-width: 0;
@@ -428,43 +552,42 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
+  .took {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .pair {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .pair .bar {
+    height: var(--s-1);
+  }
   .go {
     display: flex;
     gap: var(--s-1);
   }
-  .go button {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    padding: 1px var(--s-2);
-    font-size: var(--fs-xs);
-    color: var(--fg-1);
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: var(--r-sm);
-  }
-  .go button:hover:not(:disabled) {
-    color: var(--fg-0);
-    border-color: var(--border-strong);
-  }
   .tag {
     text-align: right;
   }
-  .badge {
-    padding: 1px var(--s-2);
+  .legend {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    padding: var(--s-2) var(--s-4);
     font-size: var(--fs-xs);
-    color: var(--fg-1);
-    background: var(--bg-3);
+    color: var(--fg-2);
+    border-top: 1px solid var(--border);
+  }
+  .sw {
+    width: var(--s-2);
+    height: var(--s-2);
+    margin-left: var(--s-2);
     border-radius: var(--r-full);
   }
-  .badge.bad {
-    color: var(--err);
-    background: none;
-    border: 1px solid var(--err);
-  }
-  .badge.warn {
-    color: var(--warn);
-    background: none;
-    border: 1px solid var(--warn);
+  .sw:first-child {
+    margin-left: 0;
   }
 </style>

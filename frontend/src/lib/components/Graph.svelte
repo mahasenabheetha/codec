@@ -1,9 +1,20 @@
 <script lang="ts" module>
+  import type { Component } from 'svelte'
+  import Check from '@lucide/svelte/icons/check'
+  import Minus from '@lucide/svelte/icons/minus'
+  import RotateCcw from '@lucide/svelte/icons/rotate-ccw'
+  import Triangle from '@lucide/svelte/icons/triangle'
+  import X from '@lucide/svelte/icons/x'
+  import { hueVar, type Hue } from '../tools'
+
   export interface GraphNode {
     id: string
     label: string
-    sub?: string // small line above the label, e.g. the kind
-    group?: string // colour group, see groupColor
+    sub?: string // a line under the label, e.g. the kind
+    group?: string // colour group: its hue, see groupHue
+    /** The icon on the node's tile, and a hue of its own over its group's. */
+    icon?: Component
+    hue?: Hue
     missing?: boolean // referenced but absent: drawn dashed
     status?: 'failed' | 'changed' | 'ok' | 'rescued' | 'never' // from a loaded run
     /** A band the node sits in, with the others of the same lane: a
@@ -16,60 +27,94 @@
     label?: string
     dashed?: boolean // decided at run time
   }
+  export type GraphStatus = NonNullable<GraphNode['status']>
+
+  // Each colour group's hue; a group without one is grey.
+  const groupHue: Record<string, Hue> = {
+    workload: 'indigo',
+    network: 'cyan',
+    config: 'lime',
+    storage: 'peach',
+    rbac: 'pink',
+    scaling: 'violet',
+    play: 'violet',
+    role: 'cyan',
+    tasks: 'teal',
+    handler: 'orchid',
+  }
+  /** The --tool of a node, a legend entry, or the details of the
+   *  selected node in a lens: its own hue, else its group's. */
+  export function graphTool(group: string | undefined, hue?: Hue): string {
+    const h = hue ?? groupHue[group ?? '']
+    return h ? hueVar(h) : 'var(--fg-2)'
+  }
+  /** A run's status takes the place of the hue (kept with tool colours
+   *  off) and of the icon. */
+  export const statusTool: Record<GraphStatus, string> = { failed: 'var(--err)', changed: 'var(--warn)', ok: 'var(--ok)', rescued: 'var(--accent)', never: 'var(--fg-2)' }
+  export const statusIcon: Record<GraphStatus, Component> = { failed: X, changed: Triangle, ok: Check, rescued: RotateCcw, never: Minus }
+
   // Several graphs are mounted at once (tabs stay mounted), and an id
-  // in a hidden one would win: each graph numbers its own arrowhead.
+  // in a hidden one would win: each graph numbers its own arrowheads.
   let graphs = 0
 </script>
 
 <script lang="ts">
   import { Graph as DagreGraph, layout } from '@dagrejs/dagre'
+  import Circle from '@lucide/svelte/icons/circle'
   import Maximize from '@lucide/svelte/icons/maximize'
-  import Minus from '@lucide/svelte/icons/minus'
   import Plus from '@lucide/svelte/icons/plus'
   import IconButton from './IconButton.svelte'
+  import Tile from './Tile.svelte'
 
-  // A directed graph laid out left to right with dagre, drawn as SVG.
+  // A directed graph laid out left to right with dagre: edges in SVG,
+  // nodes as buttons over them, panned and zoomed together.
   // Shared by the Kubernetes, Argo, CI, Compose and Ansible lenses.
-  //  - Drag to pan, wheel to zoom; hovering a node highlights its edges.
+  //  - Drag to pan, wheel to zoom; hovering a node lights its edges, and
+  //    the selected node's edges stay lit.
   //  - Keyboard (3.10.2): Tab reaches the graph and then each node;
   //    arrows move between nodes (or pan, with the graph itself
   //    focused), + and − zoom, 0 fits, Enter or Space selects.
   //  - A minimap appears when the graph is bigger than its box.
   //  - The view survives a change of the same graph (a what-if value);
   //    a different graph is fitted afresh.
-  //  - A run's status is a glyph as well as a colour.
+  //  - Spectrum (3.12.0): a node is its icon on a tile in its hue, its
+  //    name and a line under it; a run's status takes the place of the
+  //    hue and the icon, so a run reads without its colours.
   interface Props {
     nodes: GraphNode[]
     edges: GraphEdge[]
     label: string
-    legend?: { group: string; label: string }[]
+    /** The lens's colour groups; an entry's icon is the one on its nodes' tiles. */
+    legend?: { group: string; label: string; icon?: Component }[]
     /** The node whose details are showing, drawn with a firm outline. */
     selected?: string | null
-    /** What a dashed edge and a dashed node mean here, for the legend. */
+    /** What a solid edge, a dashed edge and a dashed node mean here, for the legend. */
+    solidEdge?: string
     dashedEdge?: string
     missingNode?: string
     onselect?: (id: string) => void
   }
 
-  let { nodes, edges, label, legend = [], selected = null, dashedEdge = 'decided at run time', missingNode = 'not found', onselect }: Props = $props()
+  let { nodes, edges, label, legend = [], selected = null, solidEdge, dashedEdge = 'decided at run time', missingNode = 'not found', onselect }: Props = $props()
   const arrow = `graph-arrow-${++graphs}`
 
-  const NODE_H = 46
-  const MAX_W = 280
-  const CHAR = 7.2
-  const width = (n: GraphNode) => Math.min(MAX_W, Math.max(120, Math.max(n.label.length, (n.sub ?? '').length) * CHAR + 32 + (n.status ? 16 : 0)))
-  /** Text cut to the node's width; the whole of it is the node's tooltip. */
-  const cut = (text: string, w: number, per = CHAR) => {
-    const room = Math.max(4, Math.floor((w - 28) / per))
-    return text.length > room ? text.slice(0, room - 1) + '…' : text
-  }
+  // Layout sizes, in graph units (1 = a pixel at 100%). The text is
+  // measured roughly; what doesn't fit is cut, and the button's tooltip
+  // has the whole of it.
+  const NODE_H = 48
+  const MAX_W = 300
+  const CHAR = 7.2 // a 12px name's letter
+  const SUB_CHAR = 6.2 // an 11px line's
+  const CHROME = 58 // padding, the tile and the gap beside the text
+  const LANE_NAME = 20 // a lane's name, above its band
+  const width = (n: GraphNode) => Math.min(MAX_W, Math.max(140, Math.max(n.label.length * CHAR, (n.sub ?? '').length * SUB_CHAR) + CHROME))
 
   const lanes = $derived([...new Set(nodes.map((n) => n.lane).filter((l): l is string => !!l))])
   const laneId = (l: string) => '__lane__:' + l // not a node id any lens uses
 
   const laid = $derived.by(() => {
     const g = new DagreGraph({ multigraph: true, compound: lanes.length > 0 })
-    g.setGraph({ rankdir: 'LR', nodesep: 16, ranksep: lanes.length ? 44 : 70, marginx: 20, marginy: lanes.length ? 28 : 20 })
+    g.setGraph({ rankdir: 'LR', nodesep: 18, ranksep: lanes.length ? 44 : 70, marginx: 20, marginy: lanes.length ? 30 : 20 })
     g.setDefaultEdgeLabel(() => ({}))
     for (const l of lanes) g.setNode(laneId(l), {})
     for (const n of nodes) {
@@ -123,15 +168,39 @@
   // Whether the user has panned or zoomed since the last fit: a resize
   // refits only a view nobody has arranged.
   let moved = false
+  let legendEl = $state<HTMLDivElement>()
+  /** The graph fitted into the box from (ax, ay) to its far corner. */
+  function place(ax: number, ay: number, bw: number, bh: number) {
+    const w = bw - ax
+    const h = bh - ay
+    const k = Math.min(1.2, Math.max(READABLE, Math.min(w / laid.w, h / laid.h) * 0.95))
+    return { k, x: ax + (laid.w * k < w ? (w - laid.w * k) / 2 : 8), y: ay + (laid.h * k < h ? (h - laid.h * k) / 2 : 8) }
+  }
+  /** Whether, in view v, a node or a lane's name reaches into the top left corner up to (right, bottom). */
+  function covers(v: { x: number; y: number; k: number }, right: number, bottom: number) {
+    const into = (x: number, y: number) => x * v.k + v.x < right && y * v.k + v.y < bottom
+    for (const p of laid.pos.values()) if (into(p.x - p.w / 2, p.y - NODE_H / 2)) return true
+    return laid.bands.some((b) => into(b.x, b.y - LANE_NAME))
+  }
   function fit() {
     if (!host || !laid.w) return
     const r = host.getBoundingClientRect()
     if (!r.width || !r.height) return // hidden: fitted when it shows
     moved = false
-    const k = Math.min(1.2, Math.max(READABLE, Math.min(r.width / laid.w, r.height / laid.h) * 0.95))
-    const x = laid.w * k < r.width ? (r.width - laid.w * k) / 2 : 8
-    const y = laid.h * k < r.height ? (r.height - laid.h * k) / 2 : 8
-    view = { k, x, y }
+    const whole = place(0, 0, r.width, r.height)
+    // The legend card sits over the top left corner: a graph it would
+    // cover goes beside it or under it, whichever leaves it bigger, the
+    // legend's inset apart.
+    const l = legendEl
+    const right = l ? l.offsetLeft * 2 + l.offsetWidth : 0
+    const bottom = l ? l.offsetTop * 2 + l.offsetHeight : 0
+    if (!l || !covers(whole, right, bottom)) {
+      view = whole
+      return
+    }
+    const beside = place(right, 0, r.width, r.height)
+    const under = place(0, bottom, r.width, r.height)
+    view = beside.k >= under.k ? beside : under
   }
   // A new layout: fit it, unless it is the same graph changed a little
   // (a what-if value typed, a file saved) and the user has arranged the
@@ -180,7 +249,7 @@
     zoom(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - r.left, e.clientY - r.top)
   }
   function onpointerdown(e: PointerEvent) {
-    if ((e.target as Element).closest('.node, .controls, .legend, .minimap')) return
+    if ((e.target as Element).closest('.node, .corner, .legend')) return
     drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y }
     ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
   }
@@ -225,14 +294,15 @@
     if (dx || dy) pan(dx, dy)
   }
   const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
+  // Enter and Space on a node are the button's own: they select it.
   function onkeydown(e: KeyboardEvent) {
     if (e.ctrlKey || e.metaKey || e.altKey) return
-    const node = (e.target as Element).closest<SVGGElement>('.node')
+    const node = (e.target as Element).closest<HTMLElement>('.node')
     const dir = arrows[e.key]
     if (dir && node) {
       const next = towards(node.dataset.id!, dir[0], dir[1])
       if (next) {
-        const el = host?.querySelector<SVGGElement>(`.node[data-id="${CSS.escape(next)}"]`)
+        const el = host?.querySelector<HTMLElement>(`.node[data-id="${CSS.escape(next)}"]`)
         el?.focus({ preventScroll: true })
         reveal(next)
       }
@@ -240,13 +310,12 @@
     else if (e.key === '+' || e.key === '=') zoom(1.25)
     else if (e.key === '-' || e.key === '_') zoom(0.8)
     else if (e.key === '0') fit()
-    else if (node && (e.key === 'Enter' || e.key === ' ')) onselect?.(node.dataset.id!)
     else return
     e.preventDefault()
     e.stopPropagation()
   }
 
-  // --- hover highlighting ---
+  // --- lit edges: the hovered node's, and the selected node's ---
   let hover = $state<string | null>(null)
   const near = $derived.by(() => {
     if (!hover) return null
@@ -257,6 +326,7 @@
     }
     return s
   })
+  const touches = (e: GraphEdge, idOf: string | null) => idOf !== null && (e.from === idOf || e.to === idOf)
 
   // --- minimap: the whole graph, with the part in view marked ---
   const MINI_W = 148
@@ -286,18 +356,12 @@
   }
 
   // --- what the drawing uses, for the legend ---
-  const statusWords: Record<NonNullable<GraphNode['status']>, string> = { failed: 'failed', changed: 'changed', ok: 'ok', rescued: 'rescued', never: 'never ran' }
-  // A glyph per status, so a run reads without its colours.
-  const glyphs: Record<NonNullable<GraphNode['status']>, string> = {
-    failed: 'M-4,-4 L4,4 M4,-4 L-4,4',
-    changed: 'M0,-5 L5,4 L-5,4 Z',
-    ok: 'M-4.5,0 L-1.5,3.5 L4.5,-3.5',
-    rescued: 'M4,-2 A4.5,4.5 0 1 0 4.5,1 M4.5,-5 L4.5,-1.5 L1,-1.5',
-    never: 'M-4,0 L4,0',
-  }
-  const statuses = $derived([...new Set(nodes.map((n) => n.status).filter((s): s is NonNullable<GraphNode['status']> => !!s))])
+  type Status = GraphStatus
+  const statusWords: Record<Status, string> = { failed: 'failed', changed: 'changed', ok: 'ok', rescued: 'rescued', never: 'never ran' }
+  const statuses = $derived([...new Set(nodes.map((n) => n.status).filter((s): s is Status => !!s))])
   const anyDashed = $derived(edges.some((e) => e.dashed))
   const anyMissing = $derived(nodes.some((n) => n.missing))
+  const showSolid = $derived(!!solidEdge && edges.some((e) => !e.dashed))
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -314,92 +378,115 @@
   onpointerup={() => (drag = null)}
   onpointercancel={() => (drag = null)}
 >
-  <svg width="100%" height="100%">
-    <defs>
-      <marker id={arrow} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-        <path d="M0,0 L10,5 L0,10 z" class="arrowhead" />
-      </marker>
-    </defs>
-    <g transform="translate({view.x},{view.y}) scale({view.k})">
-      {#each laid.bands as b (b.name)}
-        <g class="lane">
-          <rect x={b.x} y={b.y} width={b.w} height={b.h} rx="10" />
-          <text x={b.x + 10} y={b.y - 8}>{cut(b.name, b.w + 20, 6.4)}<title>{b.name}</title></text>
-        </g>
-      {/each}
+  <div class="layer" style:transform="translate({view.x}px, {view.y}px) scale({view.k})">
+    {#each laid.bands as b (b.name)}
+      <div class="lane" style:left="{b.x}px" style:top="{b.y}px" style:width="{b.w}px" style:height="{b.h}px">
+        <span class="lane-name" title={b.name}>{b.name}</span>
+      </div>
+    {/each}
+    <svg class="edges" width={laid.w} height={laid.h} aria-hidden="true">
+      <defs>
+        <marker id={arrow} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" class="arrowhead" />
+        </marker>
+        <marker id="{arrow}-hot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" class="arrowhead hot" />
+        </marker>
+      </defs>
       {#each laid.paths as p, i (i)}
-        {@const lit = hover && (p.e.from === hover || p.e.to === hover)}
-        <path d={p.d} class="edge" class:lit class:dashed={p.e.dashed} class:dim={hover && !lit} marker-end="url(#{arrow})" />
+        {@const lit = touches(p.e, hover)}
+        {@const hot = lit || touches(p.e, selected)}
+        <path d={p.d} class="edge" class:hot class:dashed={p.e.dashed} class:dim={hover && !lit} marker-end="url(#{arrow}{hot ? '-hot' : ''})" />
         {#if lit && p.e.label && p.mid}
-          <text x={p.mid.x} y={p.mid.y - 4} class="edge-label">{p.e.label}</text>
+          <text x={p.mid.x} y={p.mid.y - 5} class="edge-label">{p.e.label}</text>
         {/if}
       {/each}
-      {#each nodes as n (n.id)}
-        {@const p = laid.pos.get(n.id)}
-        {#if p}
-          <!-- Keys are handled on the graph (onkeydown above): Enter and
-               Space select the focused node. -->
-          <!-- svelte-ignore a11y_click_events_have_key_events -->
-          <g
-            class="node g-{n.group ?? 'other'} {n.status ? 's-' + n.status : ''}"
-            class:missing={n.missing}
-            class:selected={n.id === selected}
-            aria-pressed={selected === null ? undefined : n.id === selected}
-            class:dim={near && !near.has(n.id)}
-            transform="translate({p.x - p.w / 2},{p.y - NODE_H / 2})"
-            role="button"
-            tabindex="0"
-            data-id={n.id}
-            aria-label="{n.sub ?? ''} {n.label}{n.status ? ', ' + statusWords[n.status] : ''}{n.missing ? ', ' + missingNode : ''}"
-            onpointerenter={() => (hover = n.id)}
-            onpointerleave={() => (hover = null)}
-            onfocus={() => (hover = n.id)}
-            onblur={() => (hover = null)}
-            onclick={() => onselect?.(n.id)}
-          >
-            <rect width={p.w} height={NODE_H} rx="8" />
-            <rect class="stripe" width="4" height={NODE_H - 12} x="6" y="6" rx="2" />
-            {#if n.sub}<text x="18" y="18" class="sub">{cut(n.sub, p.w - (n.status ? 16 : 0), 5.6)}</text>{/if}
-            <text x="18" y={n.sub ? 35 : 28} class="name">{cut(n.label, p.w - (n.status ? 16 : 0))}</text>
-            {#if n.status}<path class="glyph" d={glyphs[n.status]} transform="translate({p.w - 15},{NODE_H / 2})" />{/if}
-            <!-- Last, so the box stays the group's first child (its styles
-                 say rect:first-child): the whole text, as a tooltip. -->
-            <title>{n.sub ? n.sub + '\n' : ''}{n.label}{n.status ? '\n' + statusWords[n.status] : ''}</title>
-          </g>
-        {/if}
-      {/each}
-    </g>
-  </svg>
-
-  <div class="controls">
-    <IconButton icon={Plus} label="Zoom in" shortcut="+" size="sm" onclick={() => zoom(1.25)} />
-    <IconButton icon={Minus} label="Zoom out" shortcut="-" size="sm" onclick={() => zoom(0.8)} />
-    <IconButton icon={Maximize} label="Fit to view" shortcut="0" size="sm" onclick={fit} />
+    </svg>
+    {#each nodes as n (n.id)}
+      {@const p = laid.pos.get(n.id)}
+      {#if p}
+        <button
+          type="button"
+          class="node hued {n.status ? 'status s-' + n.status : ''}"
+          class:missing={n.missing}
+          class:selected={n.id === selected}
+          class:dim={near && !near.has(n.id)}
+          style:--tool={n.status ? undefined : graphTool(n.group, n.hue)}
+          style:left="{p.x - p.w / 2}px"
+          style:top="{p.y - NODE_H / 2}px"
+          style:width="{p.w}px"
+          style:height="{NODE_H}px"
+          data-id={n.id}
+          aria-pressed={selected === null ? undefined : n.id === selected}
+          aria-label="{n.label}{n.sub ? ', ' + n.sub : ''}{n.status ? ', ' + statusWords[n.status] : ''}{n.missing ? ', ' + missingNode : ''}"
+          title="{n.label}{n.sub ? '\n' + n.sub : ''}{n.status ? '\n' + statusWords[n.status] : ''}"
+          onpointerenter={() => (hover = n.id)}
+          onpointerleave={() => (hover = null)}
+          onfocus={() => (hover = n.id)}
+          onblur={() => (hover = null)}
+          onclick={() => onselect?.(n.id)}
+        >
+          <Tile icon={n.status ? statusIcon[n.status] : (n.icon ?? Circle)} size="sm" solid={!!n.status} />
+          <span class="text">
+            <span class="name">{n.label}</span>
+            {#if n.sub}<span class="sub">{n.sub}</span>{/if}
+          </span>
+        </button>
+      {/if}
+    {/each}
   </div>
-  {#if legend.length || anyDashed || anyMissing || statuses.length}
-    <div class="legend" class:beside={!!mini}>
+
+  {#if legend.length || statuses.length || showSolid || anyDashed || anyMissing}
+    <div class="legend" bind:this={legendEl}>
+      <span class="cap">Legend</span>
       {#each legend as l (l.group)}
-        <span class="g-{l.group}"><i></i>{l.label}</span>
+        {@const st = l.group.startsWith('s-') ? (l.group.slice(2) as Status) : null}
+        {@const Icon = st ? statusIcon[st] : l.icon}
+        <span class="hued {st ? 'status ' + l.group : ''}" style:--tool={st ? undefined : graphTool(l.group)}>
+          {#if Icon}<i class="glyph"><Icon size={12} /></i>{:else}<i class="swatch"></i>{/if}{l.label}
+        </span>
       {/each}
       {#each statuses.filter((s) => !legend.some((l) => l.group === 's-' + s)) as s (s)}
-        <span class="g-s-{s}"><i></i>{statusWords[s]}</span>
+        {@const Icon = statusIcon[s]}
+        <span class="hued status s-{s}"><i class="glyph"><Icon size={12} /></i>{statusWords[s]}</span>
       {/each}
-      {#if anyMissing}<span><i class="dashed-box"></i>{missingNode}</span>{/if}
-      {#if anyDashed}<span><i class="dashed-line"></i>{dashedEdge}</span>{/if}
+      {#if showSolid}<span><i class="line"></i>{solidEdge}</span>{/if}
+      {#if anyDashed}<span><i class="line dashed"></i>{dashedEdge}</span>{/if}
+      {#if anyMissing}<span><i class="box"></i>{missingNode}</span>{/if}
     </div>
   {/if}
-  {#if mini}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="minimap" style:width="{mini.w}px" style:height="{mini.h}px" onpointerdown={miniTo} onpointermove={miniTo} aria-hidden="true">
-      <svg width={mini.w} height={mini.h} viewBox="0 0 {laid.w} {laid.h}">
-        {#each nodes as n (n.id)}
-          {@const p = laid.pos.get(n.id)}
-          {#if p}<rect class="mnode g-{n.group ?? 'other'} {n.status ? 's-' + n.status : ''}" class:on={n.id === selected} x={p.x - p.w / 2} y={p.y - NODE_H / 2} width={p.w} height={NODE_H} rx="6" />{/if}
-        {/each}
-        <rect class="mview" x={mini.vx} y={mini.vy} width={mini.vw} height={mini.vh} rx="4" />
-      </svg>
+
+  <div class="corner">
+    {#if mini}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="minimap" style:width="{mini.w}px" style:height="{mini.h}px" onpointerdown={miniTo} onpointermove={miniTo} aria-hidden="true">
+        <svg width={mini.w} height={mini.h} viewBox="0 0 {laid.w} {laid.h}">
+          {#each nodes as n (n.id)}
+            {@const p = laid.pos.get(n.id)}
+            {#if p}
+              <rect
+                class="mnode hued {n.status ? 'status s-' + n.status : ''}"
+                class:missing={n.missing}
+                class:on={n.id === selected}
+                style:--tool={n.status ? undefined : graphTool(n.group, n.hue)}
+                x={p.x - p.w / 2}
+                y={p.y - NODE_H / 2}
+                width={p.w}
+                height={NODE_H}
+                rx={3 / mini.s}
+              />
+            {/if}
+          {/each}
+          <rect class="mview" x={mini.vx} y={mini.vy} width={mini.vw} height={mini.vh} rx={4 / mini.s} />
+        </svg>
+      </div>
+    {/if}
+    <div class="controls">
+      <IconButton icon={Plus} label="Zoom in" shortcut="+" size="sm" side="left" onclick={() => zoom(1.25)} />
+      <IconButton icon={Minus} label="Zoom out" shortcut="-" size="sm" side="left" onclick={() => zoom(0.8)} />
+      <IconButton icon={Maximize} label="Fit to view" shortcut="0" size="sm" side="left" onclick={fit} />
     </div>
-  {/if}
+  </div>
 </div>
 
 <style>
@@ -409,8 +496,15 @@
     height: 100%;
     overflow: hidden;
     cursor: grab;
-    background: var(--bg-0);
     touch-action: none;
+    user-select: none;
+    /* A faint grid behind the graph, as behind a Mermaid diagram. */
+    background-color: var(--bg-1);
+    background-image:
+      linear-gradient(color-mix(in srgb, var(--border) 70%, transparent) 1px, transparent 1px),
+      linear-gradient(90deg, color-mix(in srgb, var(--border) 70%, transparent) 1px, transparent 1px);
+    background-size: var(--s-6) var(--s-6);
+    background-position: -1px -1px;
   }
   .graph:active {
     cursor: grabbing;
@@ -418,232 +512,237 @@
   .graph:focus-visible {
     outline: 2px solid var(--tool-accent, var(--accent));
     outline-offset: -2px;
+    border-radius: 0;
   }
-  /* A lane: a quiet band behind the nodes of one stage, named above it. */
-  .lane rect {
-    fill: var(--bg-1);
-    stroke: var(--border);
-    stroke-dasharray: 2 4;
+  .layer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform-origin: 0 0;
   }
-  .lane text {
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    fill: var(--fg-2);
+
+  /* A lane: a stage's band, washed with the view's colour, named above. */
+  .lane {
+    position: absolute;
+    background: var(--tool-wash, var(--bg-2));
+    border: 1px solid var(--tool-line, var(--border));
+    border-radius: var(--r-lg);
   }
-  /* A run's status as a glyph, in the status colour. */
-  .glyph {
-    fill: none;
-    stroke: var(--c);
-    stroke-width: 1.8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+  .lane-name {
+    position: absolute;
+    left: var(--s-2);
+    bottom: 100%;
+    max-width: calc(100% - var(--s-4));
+    margin-bottom: var(--s-1);
+    overflow: hidden;
+    font-size: var(--fs-xs);
+    font-weight: var(--fw-semibold);
+    color: var(--fg-1);
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
-  .node:focus-visible {
-    outline: none;
-  }
-  .node:focus-visible rect:first-child {
-    stroke: var(--tool-accent, var(--accent));
-    stroke-width: 2;
-  }
-  svg {
-    display: block;
-    user-select: none;
+
+  /* Edges: quiet lines; the lit ones (the hovered node's, the selected
+     node's) in the view's colour, a run-time link dashed. */
+  .edges {
+    position: absolute;
+    left: 0;
+    top: 0;
+    overflow: visible;
+    pointer-events: none;
   }
   .edge {
     fill: none;
     stroke: var(--border-strong);
-    stroke-width: 1.4;
+    stroke-width: 1.5;
     transition: opacity 0.12s;
   }
-  .edge.lit {
-    stroke: var(--accent);
+  .edge.hot {
+    stroke: var(--tool-accent, var(--accent));
     stroke-width: 2;
-  }
-  .edge.dim {
-    opacity: 0.2;
   }
   .edge.dashed {
     stroke-dasharray: 5 4;
   }
+  .edge.dim {
+    opacity: 0.2;
+  }
   .arrowhead {
     fill: var(--fg-2);
   }
+  .arrowhead.hot {
+    fill: var(--tool-accent, var(--accent));
+  }
   .edge-label {
-    font-size: 10px;
+    font-size: var(--fs-xs);
     fill: var(--fg-1);
     text-anchor: middle;
     paint-order: stroke;
-    stroke: var(--bg-0);
+    stroke: var(--bg-1);
     stroke-width: 3px;
   }
+
+  /* A node: its icon on a tile in its hue, its name and a line under it,
+     on a card edged in its hue. */
   .node {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    padding: 0 var(--s-3) 0 var(--s-2);
+    font: inherit;
+    text-align: left;
+    color: var(--fg-0);
+    background: var(--bg-2);
+    border: 1px solid var(--tool-line);
+    border-radius: var(--r-md);
+    box-shadow: var(--shadow-raise);
     cursor: pointer;
-    transition: opacity 0.12s;
-    --c: var(--fg-2);
+    transition:
+      opacity 0.12s,
+      border-color 0.12s;
   }
-  .node rect:first-child {
-    fill: var(--bg-2);
-    stroke: var(--border-strong);
+  .node:hover {
+    border-color: var(--tool-accent);
   }
-  .node:hover rect:first-child,
-  .node:focus-visible rect:first-child {
-    stroke: var(--c);
+  /* The node whose details are showing: its hue's border and a soft ring. */
+  .node.selected {
+    border-color: var(--tool-accent);
+    box-shadow:
+      0 0 0 var(--s-1) var(--tool-accent-soft),
+      var(--shadow-raise);
   }
-  .node .stripe {
-    fill: var(--c);
+  .node.missing {
+    background: transparent;
+    border-style: dashed;
+    box-shadow: none;
   }
-  /* The node whose details are showing: a firm outline in its colour. */
-  .node.selected rect:first-child {
-    fill: var(--bg-3);
-    stroke: var(--c);
-    stroke-width: 2;
-  }
-  .node.missing rect:first-child {
-    fill: var(--bg-1);
-    stroke-dasharray: 4 3;
-  }
-  .node.missing text {
-    fill: var(--fg-2);
+  .node.s-never {
+    opacity: 0.55;
+    border-style: dotted;
   }
   .node.dim {
     opacity: 0.3;
   }
+  .text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.25;
+  }
+  .name,
   .sub {
-    font-size: 10px;
-    fill: var(--fg-2);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   .name {
-    font-size: 12px;
-    font-weight: 600;
-    fill: var(--fg-0);
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-semibold);
   }
-  .g-workload {
-    --c: var(--accent);
+  .sub {
+    font-size: var(--fs-xs);
+    color: var(--fg-2);
   }
-  .g-network {
-    --c: var(--info);
+  .missing .name {
+    color: var(--fg-1);
   }
-  .g-config {
-    --c: var(--warn);
+
+  /* A run's colours: what a loaded log did on each node. A status keeps
+     its colour with tool colours off. */
+  .status {
+    --tint-tool: 100%;
   }
-  .g-storage {
-    --c: var(--ok);
+  .s-failed {
+    --tool: var(--err);
   }
-  .g-rbac {
-    --c: var(--syn-bool);
+  .s-changed {
+    --tool: var(--warn);
   }
-  .g-scaling {
-    --c: var(--syn-anchor);
+  .s-ok {
+    --tool: var(--ok);
   }
-  .g-play {
-    --c: var(--accent);
+  .s-rescued {
+    --tool: var(--accent);
   }
-  .g-role {
-    --c: var(--info);
+  .s-never {
+    --tool: var(--fg-2);
   }
-  .g-tasks {
-    --c: var(--syn-bool);
-  }
-  .g-handler {
-    --c: var(--syn-anchor);
-  }
-  /* Run colours: what a loaded log did on each node. */
-  .s-failed,
-  .g-s-failed {
-    --c: var(--err);
-  }
-  .s-changed,
-  .g-s-changed {
-    --c: var(--warn);
-  }
-  .s-ok,
-  .g-s-ok {
-    --c: var(--ok);
-  }
-  .s-rescued,
-  .g-s-rescued {
-    --c: var(--accent);
-  }
-  .s-never,
-  .g-s-never {
-    --c: var(--fg-2);
-  }
-  .node.s-failed rect:first-child {
-    fill: var(--err-soft);
-    stroke: var(--err);
-  }
-  .node.s-changed rect:first-child {
-    stroke: var(--warn);
-  }
-  .node.s-never {
-    opacity: 0.55;
-  }
-  .node.s-never rect:first-child {
-    stroke-dasharray: 2 3;
-  }
-  .controls {
-    position: absolute;
-    right: var(--s-2);
-    top: var(--s-2);
-    display: flex;
-    gap: 2px;
-    padding: 2px;
-    background: var(--bg-1);
+
+  .legend,
+  .controls,
+  .minimap {
+    background: var(--bg-2);
     border: 1px solid var(--border);
-    border-radius: var(--r-md);
+    border-radius: var(--r-lg);
+    cursor: auto;
   }
   .legend {
     position: absolute;
-    left: var(--s-2);
-    bottom: var(--s-2);
+    left: var(--s-4);
+    top: var(--s-4);
     display: flex;
-    flex-wrap: wrap;
-    gap: var(--s-3);
-    padding: var(--s-1) var(--s-2);
+    flex-direction: column;
+    gap: var(--s-1);
+    max-height: calc(100% - 2 * var(--s-4));
+    overflow: auto;
+    padding: var(--s-2) var(--s-3);
     font-size: var(--fs-xs);
-    color: var(--fg-2);
-    background: var(--bg-1);
-    border: 1px solid var(--border);
-    border-radius: var(--r-md);
+    color: var(--fg-1);
   }
-  /* Leaves the corner to the minimap. */
-  .legend.beside {
-    max-width: calc(100% - 180px);
+  .legend .cap {
+    font-weight: var(--fw-semibold);
+    color: var(--fg-2);
   }
   .legend span {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--s-2);
   }
   .legend i {
-    width: 8px;
-    height: 8px;
-    border-radius: 2px;
-    background: var(--c, var(--fg-2));
+    flex: none;
+    width: var(--s-6);
   }
-  .legend .dashed-box {
-    width: 12px;
-    background: none;
+  .legend .glyph {
+    display: flex;
+    color: var(--tool-accent);
+  }
+  .legend .swatch {
+    width: var(--s-3);
+    height: var(--s-3);
+    margin: 0 var(--s-3) 0 0;
+    border-radius: var(--r-sm);
+    background: var(--tool-accent);
+  }
+  .legend .line {
+    border-top: 2px solid var(--fg-2);
+  }
+  .legend .line.dashed {
+    border-top-style: dashed;
+  }
+  .legend .box {
+    height: var(--s-3);
     border: 1px dashed var(--fg-2);
+    border-radius: var(--r-sm);
   }
-  .legend .dashed-line {
-    width: 14px;
-    height: 0;
-    background: none;
-    border-top: 1px dashed var(--fg-2);
-    border-radius: 0;
-  }
-  /* The whole graph in a corner, when it is bigger than its box. */
-  .minimap {
+
+  /* The zoom buttons, and the minimap beside them when the graph is
+     bigger than its box. */
+  .corner {
     position: absolute;
-    right: var(--s-2);
-    bottom: var(--s-2);
-    padding: 0;
-    background: var(--bg-1);
-    border: 1px solid var(--border);
-    border-radius: var(--r-md);
+    right: var(--s-4);
+    bottom: var(--s-4);
+    display: flex;
+    align-items: flex-end;
+    gap: var(--s-2);
+  }
+  .controls {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: var(--s-1);
+  }
+  .minimap {
     overflow: hidden;
     cursor: pointer;
   }
@@ -651,14 +750,20 @@
     display: block;
   }
   .mnode {
-    fill: var(--c, var(--fg-2));
-    opacity: 0.55;
+    fill: var(--tool-accent);
+    opacity: 0.75;
   }
   .mnode.on {
     opacity: 1;
   }
+  .mnode.missing {
+    fill: none;
+    stroke: var(--tool-accent);
+    stroke-dasharray: 3 2;
+    vector-effect: non-scaling-stroke;
+  }
   .mview {
-    fill: var(--accent-soft);
+    fill: none;
     stroke: var(--tool-accent, var(--accent));
     stroke-width: 1.5;
     vector-effect: non-scaling-stroke;

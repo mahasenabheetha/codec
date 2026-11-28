@@ -6,12 +6,162 @@ All notable changes to codec are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.12.0] - 2026-11-28
+
+The interface redesign, Spectrum, second part (decision 106): the
+graphs, the lens views, the logs, the tools and Focus & breaks.
+Frontend only; nothing about what codec reads or computes changes.
+
 ### Changed
 
 - **New app icon, Spectrum keys.** The YAML-key mark now shows each
   key and value in its own tool colour, on the app icon, the browser
   tab, the desktop app and installer, the docs and the rail. In the
   rail it follows the theme.
+- **Graphs in Spectrum.** In Resources, Argo, the pipeline view,
+  Compose and the Ansible map, a node is an icon on a tile in its
+  colour, its name, and a line under it: the kind, the image, how a
+  step went. The selected node's lines stay lit as well as a hovered
+  node's, and the graph sits on a faint grid. The legend is a card at
+  the top left, with each group's icon, and says what a line means
+  too; a graph fits beside or under it. The minimap and the zoom
+  buttons are at the bottom right. A run's status takes the place of the icon, so a
+  run reads without its colours. In Resources each family of kinds
+  has its own icon and colour, and the node names its kind, so the
+  legend no longer lists colours.
+- **Lens views in Spectrum.** Helm, Kustomize, Resources, Argo, the
+  pipeline view, Compose and Ansible show their parts as framed panes
+  with a gap between them. The details take the colour of what is
+  selected, such as a job's group or a failed step's red, and open
+  with its icon and name. A pane's views are tabs at its top, with
+  icons and counts. The header has a What-if badge with a Reset button
+  beside it, and a button to open the file.
+- **Helm and Kustomize.** Helm's values layers are rows in the colour
+  their values have in the Values tab. Both list the documents with an
+  icon for each kind, and name the one shown above the output.
+  Kustomize lists the layers it is built from, in the order they
+  apply, with what each one changes (name prefix, namespace, images,
+  labels, generators), and its patches.
+- **Resources.** Objects are cards with an icon for their kind. The
+  inventory shows the kinds as a ring, unpinned image tags, CPU and
+  memory requests as bars against the largest, and ports by kind.
+- **Pipelines and Ansible.** A pipeline's stages are lanes of job
+  cards. Ansible's steps show each task's kind and module, and a
+  variable's precedence is a ladder with the definition that wins at
+  the top.
+- **Tool headers.** Every tool starts with the same header as the
+  views: its icon on a tile, its name with a line on what it does, its
+  choices (such as sub-tabs) beside the name and its buttons on the
+  right. Work tabs run edge to edge under it.
+- **Log viewer.** The files are chips in colours of their own. On
+  Entries, the log at a glance sits on the tool's colour: the counts,
+  a badge per level, jumps to the first error, the top groups and the
+  silences, with the chart beside it. Then the search, with the level
+  and the folding beside it, and the views as tabs with counts. Rows
+  have a level badge, and the entry opens in a pane edged in its
+  level's colour. The row of options under the search (around, output,
+  times, lines) starts put away; the sliders button shows it.
+  Errors and Fields keep the search, since it filters them; Steps,
+  Pins and Compare use the room for their own parts, and the files
+  row says the log's size, span, errors and warnings.
+- **Steps, Fields, Pins and Compare.** Steps start with the run's
+  phase, how its steps went and the longest step, then a timeline
+  with each step's bar in its phase's colour and why a failed step
+  failed under it. Fields is a table of each field's type, how often
+  it is filled and how many values it takes, beside the picked
+  field's values as bars. Pins shows where the pins sit in the run,
+  then a card for each. Compare shows each number of the two runs as
+  a pair of bars, the first difference on each side, and the
+  differences in a table.
+- **Ansible log.** The verdict and a card for each outcome (ok,
+  changed, failed, skipped, rescued), its bar split by host; each task
+  has a bar for how long it took; the selected task's pane is edged in
+  its status's colour, with a card per host and a coloured recap.
+- **Smart paste, Base64 and JWT.** Smart paste shows what it detected
+  in that tool's colour, what it did, and a button to open it there;
+  a text with secrets gets a warning with **Sanitize a copy**. Base64
+  shows both sides by size and how much larger or smaller the result
+  is. JWT starts with a card for whether the token is valid, its
+  algorithm and a timeline from issued to expiry, then the claims with
+  what each one means, beside the header and the signature.
+- **JSON & YAML.** The input says whether it is valid as a badge. The
+  tree shows each value's type as a coloured badge, and a click picks
+  a node and shows its path above the tree, to copy. Diff counts what
+  was added, removed and changed.
+- **Text & data.** Text diff marks the old side red and the new side
+  green, and counts the changes as badges; Compare uses the same.
+  CSV & TSV shows a card per column with its type, its values as bars
+  and how full it is, in the column's colour. Sanitize puts its
+  choices on a strip, each kind in its own colour, and lists what it
+  found beside the text. Quote shows its targets as chips and the
+  layers as boxes inside one another. Case & names and Test data
+  follow the same look.
+- **Panes.** Paste, clear and copy are icon buttons, the size is a
+  badge, and **Send to** is a row of the first few tools under an
+  output, the rest in a menu. Options that do not fit a tool's header
+  sit on a strip under it.
+- **Time.** Timestamp shows the day on a month calendar and the time
+  around the world in the zones you keep in Zones, which are now a card
+  each. Formats colours each part of a format string (year, month,
+  day, hour and so on) the same way in every language, with a key.
+  Cron shows its five fields in colours, and a week grid of the hours
+  it fires in.
+- **Encode & hash.** Hash shows each algorithm as a row in its own
+  colour, with a fingerprint of the digest as coloured cells. Password
+  colours digits and symbols, shows strength as a gauge, and puts its
+  options in their own pane. Checksum, htpasswd, Secrets, URL, Hex and
+  UUID take the same look, with their options in the panes.
+- **Network.** CIDR shows its facts as cards you can copy, the address
+  as a grid of bits (network and host), the subnets as a coloured strip
+  and a table, and whether an address is inside as a card. IP shows the
+  same bit grid.
+- **Commands, Regex, QR code and Colour.** Commands colours each part
+  of an explanation by its kind and offers the safer command as a card.
+  Regex colours each group the same in the text, a legend and the
+  results, and says it runs in linear time. QR code picks error
+  correction from four buttons and shows the code on its tool's colour.
+  Colour shows a large swatch, the contrast ratio large with its checks,
+  the step nearest the colour among its shades, **Copy as CSS** for the
+  shades, and harmony colours (the complement, analogous and triad).
+- **Focus & breaks.** Focus puts the dial on a dotted pane with the
+  round as pills under it, the task in a field, and larger controls
+  (Pause with its Space key, + 5 minutes, Skip, Reset);
+  beside it the presets as cards, each a small dial of focus against
+  break, the lengths in their colours, and the focus sound with its
+  volume. Breaks opens with three cards (whether reminders run, with
+  Pause 30 min, 1 hour, Until tomorrow and Resume; when to remind; the
+  breathing rhythm drawn as one breath), then a card per reminder in
+  its own colour (eye cyan, stretch peach, water teal, posture pink),
+  the time to the next one on a ring and its settings laid out, with no
+  Settings to open. Today shows its three numbers as cards with how
+  each grew through the day, the day as a taller strip with a legend
+  and a marker for now (cut-short sessions in the warning colour), the
+  sessions in a pane of their own, and the breaks taken against the
+  breaks due. A break on screen takes its reminder's colour, with a
+  title for what to do and the seconds gone and left under its bar.
+- **Copy beside the value.** In Timestamp, Hash, JWT (the claims and
+  the header) and CIDR's subnets, a value's Copy button sits right
+  after it, not at the far end of the row.
+- **Docs.** New screenshots of Helm, Kustomize, Resources, Argo, the
+  GitHub and GitLab pipelines, Compose, Ansible, JWT, the Log viewer,
+  Commands, Sanitize and Focus & breaks, the README's demo and the
+  social preview, all in the new look.
+
+### Fixed
+
+- **Log viewer.** **/** and *Go to the search box* work from Steps,
+  Pins and Compare too: they go to the entries and put the cursor in
+  the search. Pins no longer break when a column has the same name as
+  the step. Compare shows no difference in how long a run took when
+  one of the logs has no times.
+- **Hash.** The note under the fingerprint no longer says that two
+  pictures alike mean the digests match; it points to Expected.
+- **JSON tree.** The path picked over the tree clears when the input
+  changes.
+- **Time formats.** Python's `%%` is a percent sign, not a year.
+- **Keyboard.** QR code's error correction, the timer presets and the
+  breathing rhythm move with the arrow keys, like the other choices,
+  and are one stop for Tab.
 
 ## [3.11.0] - 2026-11-27
 

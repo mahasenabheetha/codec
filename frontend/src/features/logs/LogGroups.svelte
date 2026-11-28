@@ -1,7 +1,9 @@
 <script lang="ts">
   import ErrorNote from '../../lib/components/ErrorNote.svelte'
+  import ArrowRight from '@lucide/svelte/icons/arrow-right'
   import CircleCheck from '@lucide/svelte/icons/circle-check'
-  import FunnelPlus from '@lucide/svelte/icons/funnel-plus'
+  import Badge from '../../lib/components/Badge.svelte'
+  import Button from '../../lib/components/Button.svelte'
   import EmptyState from '../../lib/components/EmptyState.svelte'
   import { isAbort } from '../../lib/api/client'
   import { logGroups, type LogGroup } from '../../lib/api/logs'
@@ -37,6 +39,7 @@
   const s = $derived(viewer.opened?.summary)
   const start = $derived(s?.from ? new Date(s.from).getTime() : 0)
   const peak = $derived(Math.max(1, ...(groups ?? []).map((g) => g.count)))
+  const tone = (level: string) => (level === 'warn' ? 'warn' : 'err')
 </script>
 
 <div class="groups">
@@ -49,8 +52,11 @@
     <div class="list">
       {#each groups as g (g.id)}
         <div class="row lv-{g.level}">
-          <span class="n"><i style:width="{(g.count / peak) * 100}%"></i>{count(g.count)}</span>
-          <span class="lv">{g.level}</span>
+          <span class="n">
+            <span class="num">{count(g.count)}</span>
+            <span class="meter"><i style:width="{(g.count / peak) * 100}%"></i></span>
+          </span>
+          <span><Badge tone={tone(g.level)} solid={g.level === 'fatal'}>{g.level.toUpperCase()}</Badge></span>
           <button type="button" class="text" title="Go to the first one" onclick={() => onjump(g.first)}>{g.text}</button>
           <span class="when">
             {#if g.from}
@@ -59,14 +65,16 @@
             {/if}
             {#if g.sources > 1}<span class="muted"> · {g.sources} sources</span>{/if}
           </span>
-          <button
-            type="button"
-            class="show"
+          <Button
+            size="sm"
+            variant="ghost"
+            tone="open"
+            icon={ArrowRight}
             title="Show only this group's entries"
             onclick={() => {
               viewer.addTerm(`group:${g.id}`)
               onshow()
-            }}><FunnelPlus size={12} /> Show</button
+            }}>Show</Button
           >
         </div>
       {/each}
@@ -80,9 +88,10 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
-    background: var(--bg-1);
+    background: var(--bg-2);
     border: 1px solid var(--border);
-    border-radius: var(--r-md);
+    border-top: 3px solid var(--tool-accent);
+    border-radius: var(--r-lg);
     overflow: hidden;
   }
   .list {
@@ -92,29 +101,47 @@
   }
   .row {
     display: grid;
-    grid-template-columns: 90px 52px minmax(0, 1fr) minmax(120px, auto) auto;
+    grid-template-columns: 96px 64px minmax(0, 1fr) minmax(120px, auto) auto;
     gap: var(--s-3);
     align-items: center;
-    padding: 3px var(--s-3);
+    min-height: calc(var(--control-h) + var(--s-1));
+    padding: 0 var(--s-4);
     font-size: var(--fs-sm);
     border-bottom: 1px solid var(--border);
   }
+  .row:not(.head):hover {
+    background: var(--bg-3);
+  }
   .head {
+    min-height: 0;
+    padding-block: var(--s-2);
     font-size: var(--fs-xs);
     font-weight: var(--fw-semibold);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
     color: var(--fg-2);
   }
   .n {
-    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .num {
+    font-family: var(--font-mono);
+    font-weight: var(--fw-semibold);
     font-variant-numeric: tabular-nums;
   }
-  .n i {
-    position: absolute;
-    left: 0;
-    bottom: -3px;
-    height: 2px;
-    background: var(--lv, var(--fg-2));
-    border-radius: 1px;
+  .meter {
+    height: var(--s-1);
+    border-radius: var(--r-full);
+    background: var(--bg-4);
+    overflow: hidden;
+  }
+  .meter i {
+    display: block;
+    height: 100%;
+    border-radius: var(--r-full);
+    background: var(--lv);
   }
   .lv-error,
   .lv-fatal {
@@ -122,12 +149,6 @@
   }
   .lv-warn {
     --lv: var(--warn);
-  }
-  .lv {
-    font-size: var(--fs-xs);
-    text-transform: uppercase;
-    font-weight: var(--fw-semibold);
-    color: var(--lv);
   }
   .text {
     min-width: 0;
@@ -152,20 +173,5 @@
   }
   .muted {
     color: var(--fg-2);
-  }
-  .show {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--s-1);
-    padding: 2px var(--s-2);
-    font-size: var(--fs-xs);
-    color: var(--fg-1);
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: var(--r-sm);
-  }
-  .show:hover {
-    color: var(--fg-0);
-    border-color: var(--border-strong);
   }
 </style>

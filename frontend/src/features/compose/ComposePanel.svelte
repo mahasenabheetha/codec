@@ -1,12 +1,20 @@
 <script lang="ts">
   import Button from '../../lib/components/Button.svelte'
   import ErrorNote from '../../lib/components/ErrorNote.svelte'
-  import { untrack } from 'svelte'
+  import { untrack, type Component } from 'svelte'
+  import Box from '@lucide/svelte/icons/box'
   import Container from '@lucide/svelte/icons/container'
   import CircleCheck from '@lucide/svelte/icons/circle-check'
+  import FileCog from '@lucide/svelte/icons/file-cog'
+  import HardDrive from '@lucide/svelte/icons/hard-drive'
+  import KeyRound from '@lucide/svelte/icons/key-round'
+  import Network from '@lucide/svelte/icons/network'
+  import Plug from '@lucide/svelte/icons/plug'
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw'
+  import Workflow from '@lucide/svelte/icons/workflow'
   import Skeleton from '../../lib/components/Skeleton.svelte'
   import Badge from '../../lib/components/Badge.svelte'
+  import DetailHead from '../../lib/components/DetailHead.svelte'
   import EffectiveLines, { layerTone } from '../../lib/components/EffectiveLines.svelte'
   import EmptyState from '../../lib/components/EmptyState.svelte'
   import Graph from '../../lib/components/Graph.svelte'
@@ -103,9 +111,10 @@
       label: s.name,
       sub: [s.image || (s.build ? 'build ' + s.build : ''), s.profiles.length ? 'profile ' + s.profiles.join(', ') : ''].filter(Boolean).join(' · '),
       group: s.profiles.length ? 'other' : 'workload',
+      icon: Box,
     }))
-    if (showNetworks) for (const n of data.networks) if (n.usedBy.length) nodes.push({ id: 'network:' + n.name, label: n.name, sub: n.implicit ? 'default network' : 'network', group: 'network' })
-    if (showVolumes) for (const v of data.volumes) if (v.usedBy.length) nodes.push({ id: 'volume:' + v.name, label: v.name, sub: 'volume', group: 'storage' })
+    if (showNetworks) for (const n of data.networks) if (n.usedBy.length) nodes.push({ id: 'network:' + n.name, label: n.name, sub: n.implicit ? 'default network' : 'network', group: 'network', icon: Network })
+    if (showVolumes) for (const v of data.volumes) if (v.usedBy.length) nodes.push({ id: 'volume:' + v.name, label: v.name, sub: 'volume', group: 'storage', icon: HardDrive })
     return nodes
   })
   const graphEdges = $derived(
@@ -114,10 +123,10 @@
       .map((e) => ({ from: e.from, to: e.to, label: e.kind === 'volume' || e.kind === 'network' ? undefined : [e.kind === 'depends_on' ? '' : e.kind, e.label].filter(Boolean).join(' ') || undefined })),
   )
   const legend = [
-    { group: 'workload', label: 'Service (arrows: starts after)' },
-    { group: 'other', label: 'Only with a profile' },
-    { group: 'network', label: 'Network' },
-    { group: 'storage', label: 'Volume' },
+    { group: 'workload', label: 'Service (arrows: starts after)', icon: Box },
+    { group: 'other', label: 'Only with a profile', icon: Box },
+    { group: 'network', label: 'Network', icon: Network },
+    { group: 'storage', label: 'Volume', icon: HardDrive },
   ]
 
   function setEnv(name: string, value: string) {
@@ -140,14 +149,14 @@
     if (s) onopen(s)
   }
 
-  const resources = $derived<[string, ComposeResource[]][]>(
+  const resources = $derived<[string, ComposeResource[], Component][]>(
     data
       ? ([
-          ['Networks', data.networks],
-          ['Volumes', data.volumes],
-          ['Secrets', data.secrets],
-          ['Configs', data.configs],
-        ] as [string, ComposeResource[]][]).filter(([, l]) => l.length)
+          ['Networks', data.networks, Network],
+          ['Volumes', data.volumes, HardDrive],
+          ['Secrets', data.secrets, KeyRound],
+          ['Configs', data.configs, FileCog],
+        ] as [string, ComposeResource[], Component][]).filter(([, l]) => l.length)
       : [],
   )
 
@@ -171,21 +180,21 @@
       {#snippet side()}
         {#if error}<ErrorNote inline message={`Showing the last result; reading again failed: ${error}`} retry={load} />{/if}
         <section>
-          <p class="proj"><Badge tone="accent">Compose</Badge> <strong>{data!.name}</strong></p>
+          <p class="lead"><Badge tone="accent">Compose</Badge> <strong>{data!.name}</strong></p>
           <h3 class="gap">Files, merged in order</h3>
-          <ul class="plain layers">
+          <ul class="rows">
             {#each layerFiles as f, i (f)}
               <li>
-                <label>
+                <label class="trow">
                   <input type="checkbox" checked onchange={(e) => toggleLayer(f, e.currentTarget.checked)} disabled={layerFiles.length === 1} />
                   <span class="swatch" style:--tone={layerTone(i)}></span>
-                  <button type="button" class="link" onclick={() => jump({ file: f, line: 1 })}>{base(f)}</button>
+                  <button type="button" class="link mono" onclick={() => jump({ file: f, line: 1 })}>{base(f)}</button>
                 </label>
               </li>
             {/each}
             {#each data!.candidates as f (f)}
-              <li class="off">
-                <label><input type="checkbox" onchange={(e) => toggleLayer(f, e.currentTarget.checked)} /> <span class="muted">{base(f)}</span></label>
+              <li>
+                <label class="trow"><input type="checkbox" onchange={(e) => toggleLayer(f, e.currentTarget.checked)} /> <span class="swatch"></span> <span class="mono muted">{base(f)}</span></label>
               </li>
             {/each}
           </ul>
@@ -204,17 +213,18 @@
             </select>
             and what-if values below (never saved). Your shell's environment isn't read.
           </p>
-          <ul class="plain vars">
+          <ul class="params">
             {#each data!.variables as v (v.name)}
               <li>
                 <label for="{uid}-var-{v.name}">
                   <button type="button" class="link" onclick={() => jump(v.uses[0])} title="Open its first use">{v.name}</button>
-                  <span class="muted">{varState(v)} · used {v.uses.length}×</span>
+                  {#if v.name in env}<Badge tone="warn">what-if</Badge>{/if}
                 </label>
                 <div class="prow">
                   <input id="{uid}-var-{v.name}" class="field" value={env[v.name] ?? ''} placeholder={v.set ? v.value || '""' : v.default || ''} spellcheck="false" oninput={(e) => setEnv(v.name, e.currentTarget.value)} />
                   {#if v.name in env}<IconButton icon={RotateCcw} label="Back to the file's value" size="sm" onclick={() => resetEnv(v.name)} />{/if}
                 </div>
+                <span class="from">{varState(v)} · used {v.uses.length}×</span>
               </li>
             {:else}
               <li class="note">No ${'{'}VAR{'}'} in these files.</li>
@@ -222,15 +232,21 @@
           </ul>
         </section>
 
-        {#each resources as [title, list] (title)}
+        {#each resources as [title, list, Icon] (title)}
           <section>
             <h3>{title} <span class="count">{list.length}</span></h3>
-            <dl>
+            <ul class="rows">
               {#each list as r (r.name)}
-                <dt>{#if r.source}<button type="button" class="link" onclick={() => jump(r.source)}>{r.name}</button>{:else}{r.name}{/if}</dt>
-                <dd class="muted">{[r.external ? 'external' : '', r.detail, r.usedBy.length ? 'used by ' + r.usedBy.join(', ') : 'unused'].filter(Boolean).join(' · ')}</dd>
+                <li class="trow" title={[r.detail, r.usedBy.length ? 'used by ' + r.usedBy.join(', ') : 'unused'].filter(Boolean).join(' · ')}>
+                  <Icon size={14} />
+                  {#if r.source}<button type="button" class="link mono rname" onclick={() => jump(r.source)}>{r.name}</button>{:else}<span class="mono rname">{r.name}</span>{/if}
+                  <span class="end muted rusers">
+                    {#if r.external}<Badge>external</Badge>{/if}
+                    {r.usedBy.length ? r.usedBy.join(', ') : 'unused'}
+                  </span>
+                </li>
               {/each}
-            </dl>
+            </ul>
           </section>
         {/each}
 
@@ -258,10 +274,11 @@
       {#snippet main()}
         <nav class="bar">
           <SegmentedControl
+            soft
             options={[
-              { value: 'graph', label: 'Graph' },
-              { value: 'ports', label: `Ports (${data!.ports.length})` },
-              { value: 'volumes', label: `Volumes (${data!.mounts.length})` },
+              { value: 'graph', label: 'Graph', icon: Workflow },
+              { value: 'ports', label: 'Ports', icon: Plug, count: data!.ports.length },
+              { value: 'volumes', label: 'Volumes', icon: HardDrive, count: data!.mounts.length },
             ]}
             value={view}
             onchange={(v) => (view = v as typeof view)}
@@ -271,7 +288,7 @@
             <Toggle checked={showNetworks} onchange={(v) => (showNetworks = v)} label="Networks" />
             <Toggle checked={showVolumes} onchange={(v) => (showVolumes = v)} label="Volumes" />
           {/if}
-          {#if loading}<span class="muted">Reading…</span>{/if}
+          {#if loading}<span class="end muted">Reading…</span>{/if}
         </nav>
         {#if !services.length}
           <EmptyState icon={Container} title="No services" description="Nothing under services: in these files." />
@@ -321,11 +338,10 @@
 
       {#snippet detail()}
         {#if selected}
-          <header class="dhead">
-            <button type="button" class="dname" onclick={() => jump(selected.source)} title="Open where it is defined">{selected.name}</button>
+          <DetailHead icon={Box} title={selected.name} onopen={selected.source ? () => jump(selected.source) : undefined} openTitle="Open where it is defined">
             {#each selected.profiles as p (p)}<Badge tone="warn">profile {p}</Badge>{/each}
             {#if selected.extends}<Badge>extends {selected.extends}</Badge>{/if}
-          </header>
+          </DetailHead>
           <dl>
             {#if selected.image}<dt>Image</dt><dd class="mono">{selected.image}</dd>{/if}
             {#if selected.build}<dt>Build</dt><dd class="mono">{selected.build}</dd>{/if}
@@ -346,6 +362,7 @@
           {#if selected.environment.length}
             <h3>Environment <span class="count">{selected.environment.length}</span></h3>
             <table class="tbl">
+              <thead><tr><th>Name</th><th>Value</th></tr></thead>
               <tbody>
                 {#each selected.environment as e (e.name)}
                   <tr><th scope="row" class="mono">{e.name}</th><td class="mono">{e.value}</td></tr>
@@ -374,58 +391,28 @@
     padding: var(--s-4);
     color: var(--fg-2);
   }
-  .proj {
-    display: flex;
-    align-items: center;
-    gap: var(--s-2);
-    margin: 0;
-  }
   .gap {
     margin-top: var(--s-3) !important;
   }
-  .layers li label {
-    display: flex;
-    align-items: center;
-    gap: var(--s-2);
-    font-size: var(--fs-sm);
-    padding: 2px 0;
-  }
-  .swatch {
-    width: 8px;
-    height: 8px;
-    border-radius: 2px;
-    background: var(--tone);
-  }
   .envsel {
+    height: var(--control-h-sm);
+    padding: 0 var(--s-1);
     font-size: var(--fs-xs);
-    color: var(--fg-0);
-    background: var(--bg-3);
-    border: 1px solid var(--border);
-    border-radius: var(--r-sm);
   }
-  .vars {
-    display: flex;
-    flex-direction: column;
-    gap: var(--s-3);
-    margin-top: var(--s-2);
+  .rname {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  .vars li {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .vars label {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--s-2);
-    font-size: var(--fs-sm);
-    font-family: var(--font-mono);
-  }
-  .prow {
-    display: flex;
+  .rusers {
+    display: inline-flex;
     align-items: center;
     gap: var(--s-1);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .graph {
     flex: 1;
@@ -436,8 +423,5 @@
     min-height: 0;
     overflow: auto;
     padding: var(--s-3);
-  }
-  tr.sel td {
-    background: var(--bg-2);
   }
 </style>

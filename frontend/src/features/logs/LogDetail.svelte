@@ -9,8 +9,10 @@
   import FileSearch from '@lucide/svelte/icons/file-search'
   import TextSearch from '@lucide/svelte/icons/text-search'
   import X from '@lucide/svelte/icons/x'
+  import Badge from '../../lib/components/Badge.svelte'
   import IconButton from '../../lib/components/IconButton.svelte'
   import SegmentedControl from '../../lib/components/SegmentedControl.svelte'
+  import { hueVar, type Hue } from '../../lib/tools'
   import { isAbort } from '../../lib/api/client'
   import { findLine, findSource, logEntry, type LogEntry, type LogRow, type RefField, type SourceRef } from '../../lib/api/logs'
   import { copyText } from '../../lib/utils/clipboard'
@@ -206,6 +208,14 @@
   const before = $derived(around.filter((r) => r.i < index))
   const after = $derived(around.filter((r) => r.i > index))
 
+  const levelBadge: Record<string, 'err' | 'warn' | 'info' | 'neutral'> = { fatal: 'err', error: 'err', warn: 'warn', info: 'info', debug: 'neutral', trace: 'neutral' }
+  // The pane's top line: in the colour of what went wrong, else the tool's.
+  const edge = $derived(
+    entry?.level === 'error' || entry?.level === 'fatal' ? 'var(--err)' : entry?.level === 'warn' ? 'var(--warn)' : 'var(--tool-accent, var(--accent))',
+  )
+  // Where a value came from, in the hue the list gives it.
+  const inks: Record<string, Hue | undefined> = { step: 'teal', source: 'teal', trace: 'orchid' }
+
   /** The entry as a list row, for its pin. */
   function asRow(e: LogEntry): LogRow {
     return {
@@ -253,14 +263,19 @@
   </button>
 {/snippet}
 
-<aside class="detail" aria-label="Entry" bind:this={aside}>
+<aside class="detail" aria-label="Entry" bind:this={aside} style:--top={edge}>
   <header>
-    <span class="title lv-{entry?.level || 'none'}">{entry?.level ? entry.level.toUpperCase() : 'Entry'}</span>
+    {#if entry?.level}
+      <Badge tone={levelBadge[entry.level] ?? 'neutral'} solid>{entry.level.toUpperCase()}</Badge>
+    {:else}
+      <span class="title">Entry</span>
+    {/if}
     {#if entry}<span class="where">{entry.file}:{entry.line}</span>{/if}
     <span class="spacer"></span>
     {#if entry && (entry.message || entry.error)}
       <IconButton
         icon={FileSearch}
+        tone="open"
         label="Find source: where this line was written in the open folder"
         size="sm"
         active={drawer?.kind === 'line'}
@@ -269,7 +284,7 @@
     {/if}
     {#if entry}
       <IconButton icon={Copy} tone="copy" label="Copy the line as read (secrets masked)" size="sm" onclick={() => copy('line')} />
-      <IconButton icon={Braces} label="Copy the entry as JSON (secrets masked)" size="sm" onclick={() => copy('entry')} />
+      <IconButton icon={Braces} tone="copy" label="Copy the entry as JSON (secrets masked)" size="sm" onclick={() => copy('entry')} />
       <IconButton
         icon={viewer.isPinned(entry.i) ? PinOff : PinIcon}
         label={viewer.isPinned(entry.i) ? 'Unpin' : 'Pin this entry'}
@@ -295,18 +310,33 @@
 
       <dl class="facts">
         {#if entry.time}
-          <dt>Time</dt>
-          <dd><span>{formatWhen(entry.time, prefs.time.value === 'utc' ? 'utc' : 'local')} <span class="muted">{entry.time}</span></span></dd>
+          <div class="vr">
+            <dt>Time</dt>
+            <dd><span class="v">{formatWhen(entry.time, prefs.time.value === 'utc' ? 'utc' : 'local')} <span class="muted">{entry.time}</span></span></dd>
+          </div>
         {/if}
         {#if entry.level}
-          <dt>Level</dt>
-          <dd><span>{entry.level}{#if entry.rawLevel && entry.rawLevel !== entry.level}<span class="muted"> ({entry.rawLevel})</span>{/if}</span><ValueActions key="level" value={entry.level} /></dd>
+          <div class="vr">
+            <dt>Level</dt>
+            <dd><span class="v">{entry.level}{#if entry.rawLevel && entry.rawLevel !== entry.level}<span class="muted"> ({entry.rawLevel})</span>{/if}</span><ValueActions key="level" value={entry.level} /></dd>
+          </div>
         {/if}
         {#each [['step', 'Step', entry.step], ['source', 'Source', entry.source], ['logger', 'Logger', entry.logger], ['caller', 'Caller', entry.caller], ['trace', 'Trace', entry.traceId]] as [key, label, v] (key)}
-          {#if v}<dt>{label}</dt><dd><span>{#if key === 'caller'}<Linked text={v} refs={refs('caller')} {found} onref={show} />{:else}{v}{/if}</span><ValueActions key={key!} value={v} /></dd>{/if}
+          {#if v}
+            {@const ink = inks[key!]}
+            <div class="vr">
+              <dt>{label}</dt>
+              <dd>
+                <span class="v" class:hued={!!ink} style:--tool={ink ? hueVar(ink) : null}>{#if key === 'caller'}<Linked text={v} refs={refs('caller')} {found} onref={show} />{:else}{v}{/if}</span>
+                <ValueActions key={key!} value={v} />
+              </dd>
+            </div>
+          {/if}
         {/each}
-        <dt>From</dt>
-        <dd><span>{entry.file}, line {entry.line}{entry.lines > 1 ? `–${entry.line + entry.lines - 1}` : ''} <span class="muted">· {entry.format}</span></span></dd>
+        <div class="vr">
+          <dt>From</dt>
+          <dd><span class="v">{entry.file}, line {entry.line}{entry.lines > 1 ? `–${entry.line + entry.lines - 1}` : ''} <span class="muted">· {entry.format}</span></span></dd>
+        </div>
       </dl>
 
       {#if entry.stack}
@@ -417,15 +447,18 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
-    background: var(--bg-1);
+    background: var(--bg-2);
     border: 1px solid var(--border);
-    border-radius: var(--r-md);
+    border-top: 3px solid var(--top);
+    border-radius: var(--r-lg);
   }
   header {
+    flex: none;
     display: flex;
     align-items: center;
     gap: var(--s-2);
-    padding: var(--s-1) var(--s-2) var(--s-1) var(--s-3);
+    min-height: calc(var(--control-h) + var(--s-2));
+    padding: 0 var(--s-2) 0 var(--s-3);
     border-bottom: 1px solid var(--border);
   }
   .title {
@@ -434,6 +467,10 @@
     color: var(--fg-1);
   }
   .where {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-family: var(--font-mono);
     font-size: var(--fs-xs);
     color: var(--fg-2);
@@ -448,12 +485,6 @@
   .lv-info {
     --lv: var(--info);
   }
-  .title.lv-error,
-  .title.lv-fatal,
-  .title.lv-warn,
-  .title.lv-info {
-    color: var(--lv);
-  }
   .spacer {
     flex: 1;
   }
@@ -464,11 +495,14 @@
     padding: var(--s-3);
   }
   .message {
-    margin: 0 0 var(--s-2);
-    font-family: var(--font-mono);
+    margin: 0 0 var(--s-3);
     font-size: var(--fs-md);
+    font-weight: var(--fw-semibold);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+  .message.json {
+    font-weight: var(--fw-regular);
   }
   .error {
     margin: 0 0 var(--s-2);
@@ -478,12 +512,24 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+  /* The facts as value rows in a frame: name, value, what to do with it. */
   .facts {
-    display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    gap: 2px var(--s-3);
     margin: 0 0 var(--s-2);
     font-size: var(--fs-sm);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    overflow: hidden;
+  }
+  .vr {
+    display: grid;
+    grid-template-columns: 80px minmax(0, 1fr);
+    align-items: baseline;
+    gap: var(--s-3);
+    padding: var(--s-1) var(--s-3);
+    border-bottom: 1px solid var(--border);
+  }
+  .vr:last-child {
+    border-bottom: none;
   }
   dt {
     color: var(--fg-2);
@@ -495,15 +541,20 @@
     margin: 0;
     overflow-wrap: anywhere;
   }
-  dd > span {
+  .v {
     min-width: 0;
+    flex: 1;
+    font-family: var(--font-mono);
+  }
+  .v.hued {
+    color: var(--tool-ink);
   }
   h3 {
-    margin: var(--s-4) 0 var(--s-1);
+    margin: var(--s-4) 0 var(--s-2);
     font-size: var(--fs-xs);
     font-weight: var(--fw-semibold);
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.06em;
     color: var(--fg-2);
   }
   .muted {
@@ -520,8 +571,9 @@
     line-height: var(--lh-code);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    background: var(--bg-2);
-    border-radius: var(--r-sm);
+    background: var(--bg-1);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
   }
   .around-head {
     display: flex;
@@ -531,8 +583,10 @@
   }
   .around-list {
     margin-top: var(--s-1);
+    background: var(--bg-1);
     border: 1px solid var(--border);
-    border-radius: var(--r-sm);
+    border-radius: var(--r-md);
+    overflow: hidden;
   }
   .around {
     display: grid;
@@ -548,12 +602,12 @@
     border: none;
   }
   button.around:hover {
-    background: var(--bg-2);
+    background: var(--bg-3);
     color: var(--fg-0);
   }
   .around.current {
     color: var(--fg-0);
-    background: var(--accent-soft);
+    background: var(--tool-accent-soft, var(--accent-soft));
   }
   .around .lv {
     text-transform: uppercase;
@@ -591,7 +645,7 @@
     flex: none;
     min-height: 160px;
     overflow: hidden;
-    border-radius: 0 0 var(--r-md) var(--r-md);
+    border-radius: 0 0 var(--r-lg) var(--r-lg);
   }
   /* The drawer's top edge: drag it to give the source more or less room. */
   .sizer {

@@ -5,6 +5,7 @@
   import CircleCheck from '@lucide/svelte/icons/circle-check'
   import CircleX from '@lucide/svelte/icons/circle-x'
   import Copy from '@lucide/svelte/icons/copy'
+  import FileIcon from '@lucide/svelte/icons/file'
   import FileCheck from '@lucide/svelte/icons/file-check'
   import FileUp from '@lucide/svelte/icons/file-up'
   import FolderOpen from '@lucide/svelte/icons/folder-open'
@@ -13,6 +14,7 @@
   import Button from '../../lib/components/Button.svelte'
   import EmptyState from '../../lib/components/EmptyState.svelte'
   import IconButton from '../../lib/components/IconButton.svelte'
+  import Tile from '../../lib/components/Tile.svelte'
   import Toggle from '../../lib/components/Toggle.svelte'
   import { checksumFile, checksumPath, parseExpected, type Digest, type Expected } from '../../lib/api/encode'
   import type { ToolDef } from '../../lib/tools'
@@ -141,7 +143,6 @@
 <ToolLayout {tool}>
   {#snippet controls()}
     <ToolTabs {tool} />
-    <Toggle label="Every algorithm" bind:checked={everyAlgo} title="SHA-256, SHA-384, SHA-512, SHA-1 and MD5; otherwise SHA-256 and the one expected" />
   {/snippet}
   {#snippet actions()}
     <Button icon={FolderOpen} tone="open" disabled={!workspace.info} title={workspace.info ? 'A file in the open folder' : 'Open a folder first'} onclick={() => workspace.pickFile('Checksum which file?', addPath)}>From the folder…</Button>
@@ -175,6 +176,7 @@
           {#if counts.bad}<Badge tone="err" icon={CircleX}>{counts.bad} different</Badge>{/if}
         {/snippet}
         {#snippet actions()}
+          <Toggle label="Every algorithm" bind:checked={everyAlgo} title="SHA-256, SHA-384, SHA-512, SHA-1 and MD5; otherwise SHA-256 and the one expected" />
           <Button icon={Copy} tone="copy" variant="ghost" size="sm" title="Copy as sha256sum lines (Alt+C)" disabled={!done.length} onclick={() => copyText(asLines(), 'Checksums')}>Copy</Button>
           <IconButton icon={Eraser} tone="clear" label="Clear" shortcut="Escape" size="sm" disabled={!rows.length && !expected} onclick={clear} />
         {/snippet}
@@ -184,7 +186,7 @@
               {@const v = verdict(r)}
               <li class={v}>
                 <div class="head">
-                  {#if v === 'ok'}<CircleCheck size={16} class="ok" />{:else if v === 'bad'}<CircleX size={16} class="bad" />{/if}
+                  <Tile icon={v === 'ok' ? CircleCheck : v === 'bad' ? CircleX : FileIcon} size="sm" status={v === 'ok' ? 'ok' : v === 'bad' ? 'err' : undefined} />
                   <span class="name" title={r.name}>{r.name}</span>
                   <span class="muted">{r.folder ? 'open folder · ' : ''}{size(r.size)}</span>
                   {#if r.busy}<span class="muted">hashing…</span>{/if}
@@ -271,9 +273,11 @@
     border-radius: var(--r-md);
   }
   li.ok {
+    background: var(--ok-soft);
     border-color: color-mix(in srgb, var(--ok) 50%, var(--border));
   }
   li.bad {
+    background: var(--err-soft);
     border-color: color-mix(in srgb, var(--err) 50%, var(--border));
   }
   .head {
@@ -281,12 +285,6 @@
     align-items: center;
     gap: var(--s-2);
     min-width: 0;
-  }
-  .head :global(.ok) {
-    color: var(--ok);
-  }
-  .head :global(.bad) {
-    color: var(--err);
   }
   .name {
     overflow: hidden;
