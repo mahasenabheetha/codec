@@ -179,7 +179,7 @@
               </div>
               <div class="about">
                 <span class="title">Fingerprint</span>
-                <span class="dim">The {print.bytes.length} bytes of {prefix}{print.algorithm} as colours. Two inputs that look alike side by side are the same; one byte changed changes the picture.</span>
+                <span class="dim">The {print.bytes.length} bytes of {prefix}{print.algorithm} as colours. If two pictures differ, the digests differ; to check a match, paste the expected digest into Expected.</span>
                 <div class="strip" aria-hidden="true">
                   {#each print.bytes as b, i (i)}<span class="hued" style:--tool={hueVar(hues[(b >> 3) % 8])}></span>{/each}
                 </div>

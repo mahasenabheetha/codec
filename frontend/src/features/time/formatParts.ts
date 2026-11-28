@@ -46,7 +46,7 @@ export function formatParts(lang: Lang, s: string): Token[] {
       continue
     }
     if (lang === 'python') {
-      const m = /^%[-#:]?[A-Za-z]/.exec(s.slice(i))
+      const m = /^%%|^%[-#:]?[A-Za-z]/.exec(s.slice(i))
       const part = m ? pythonParts[m[0].at(-1)!] : undefined
       if (m) push(out, m[0], part)
       else push(out, s[i])

@@ -56,6 +56,10 @@
 
   // The node picked, and its path in parts for the strip over the tree.
   let picked = $state('')
+  $effect(() => {
+    void jsonDoc.input
+    picked = ''
+  })
   const crumbs = $derived(picked === '.' ? ['.'] : (picked.match(/\.[^.[]+|\[[^\]]*\]/g) ?? []))
 
   const q = $derived(query.trim().toLowerCase())

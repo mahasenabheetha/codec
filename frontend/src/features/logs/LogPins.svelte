@@ -153,7 +153,7 @@
           </div>
           <p class="msg">{first(p.row.message || p.row.error || '')}</p>
           {#if facts(p).length}
-            <div class="facts">{#each facts(p) as f (f)}<Badge mono>{f}</Badge>{/each}</div>
+            <div class="facts">{#each facts(p) as f, i (i)}<Badge mono>{f}</Badge>{/each}</div>
           {/if}
           <label class="note">
             <span>Note</span>

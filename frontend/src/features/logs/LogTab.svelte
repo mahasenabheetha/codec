@@ -288,7 +288,7 @@
       shortcut('P', pinSelected, { when }),
       shortcut('[', () => toPin(-1), { when: () => active && !!viewer.opened }),
       shortcut(']', () => toPin(1), { when: () => active && !!viewer.opened }),
-      shortcut('/', () => queryField?.focus(), { when: () => active && !!viewer.opened }),
+      shortcut('/', toSearch, { when: () => active && !!viewer.opened }),
     ]
     return () => offs.forEach((off) => off())
   })
@@ -309,6 +309,15 @@
   // log's size, span and trouble in a line.
   const glance = $derived(tab === 'entries')
   const searched = $derived(tab === 'entries' || tab === 'errors' || tab === 'fields')
+  // The search shows only in the views it filters: from another, go to
+  // the entries first.
+  async function toSearch() {
+    if (!searched) {
+      tab = 'entries'
+      await tick()
+    }
+    queryField?.focus()
+  }
   const bad = $derived((s?.levels.error ?? 0) + (s?.levels.fatal ?? 0))
   const fieldsShown = $derived((viewer.fieldKeys ?? []).filter((k) => k.toLowerCase().includes(columnFilter.toLowerCase())))
 
@@ -316,7 +325,7 @@
   toolCommands(
     () => active && !!viewer.opened,
     () => [
-      { id: 'logs.view.query', title: 'Log viewer: Go to the search box', group: 'Log viewer', shortcut: '/', run: () => queryField?.focus() },
+      { id: 'logs.view.query', title: 'Log viewer: Go to the search box', group: 'Log viewer', shortcut: '/', run: toSearch },
       { id: 'logs.view.nextError', title: 'Log viewer: Next error', group: 'Log viewer', shortcut: 'E', run: () => nextError(1) },
       { id: 'logs.view.prevError', title: 'Log viewer: Previous error', group: 'Log viewer', shortcut: 'Shift+E', run: () => nextError(-1) },
       { id: 'logs.view.summary', title: 'Log viewer: Copy the summary', group: 'Log viewer', shortcut: 'Alt+C', run: () => copySummary() },

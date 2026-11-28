@@ -104,12 +104,14 @@
       delta: a === b ? '' : a > b ? `+${show(a - b)}` : `−${show(b - a)}`,
       tone: a === b || worse === 'neutral' ? 'neutral' : a > b ? worse : 'ok',
     })
+    // A run with no times took an unknown while, not none: no difference.
+    const unknown = (x: Metric): Metric => ({ ...x, delta: '', tone: 'neutral' })
     return [
       m('Entries', x.entries, y.entries, 'neutral'),
       m('Errors', x.errors, y.errors, 'err'),
       m('Warnings', x.warnings, y.warnings, 'warn'),
       m('Messages', x.messages, y.messages, 'neutral', count, 'Different messages, with numbers, IDs and times masked'),
-      ...(x.seconds > 0 || y.seconds > 0 ? [m('Took', x.seconds, y.seconds, 'warn', (s: number) => took(s))] : []),
+      ...(x.seconds > 0 || y.seconds > 0 ? [x.seconds > 0 && y.seconds > 0 ? m('Took', x.seconds, y.seconds, 'warn', (s: number) => took(s)) : unknown(m('Took', x.seconds, y.seconds, 'warn', (s: number) => took(s)))] : []),
     ]
   })
 
