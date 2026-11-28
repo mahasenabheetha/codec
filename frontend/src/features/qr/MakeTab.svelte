@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { radioKeys } from '../../lib/utils/radio'
   import Working from '../../lib/components/Working.svelte'
   import { untrack } from 'svelte'
   import Copy from '@lucide/svelte/icons/copy'
@@ -167,9 +168,9 @@
 
         <div class="field">
           <span class="lbl">Error correction</span>
-          <div class="levels" role="radiogroup" aria-label="Error correction">
+          <div class="levels" role="radiogroup" aria-label="Error correction" tabindex="-1" onkeydown={(e) => radioKeys(e, (i) => (level = levels[i].value))}>
             {#each levels as l (l.value)}
-              <button type="button" role="radio" aria-checked={level === l.value} class="level" class:on={level === l.value} onclick={() => (level = l.value)}>
+              <button type="button" role="radio" aria-checked={level === l.value} tabindex={level === l.value ? 0 : -1} class="level" class:on={level === l.value} onclick={() => (level = l.value)}>
                 <strong>{l.value}</strong>
                 <span>{l.share}</span>
               </button>

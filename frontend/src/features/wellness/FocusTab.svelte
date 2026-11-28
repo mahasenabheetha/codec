@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { radioKeys } from '../../lib/utils/radio'
   import { settingsRoute } from '../../lib/stores/router.svelte'
   import { settingsGoto } from '../settings/goto.svelte'
   import Pause from '@lucide/svelte/icons/pause'
@@ -189,9 +190,9 @@
 
         <div class="side">
           <Pane title="Presets" grow={false} top={false}>
-            <div class="presets" role="radiogroup" aria-label="Lengths">
+            <div class="presets" role="radiogroup" aria-label="Lengths" tabindex="-1" onkeydown={(e) => radioKeys(e, (i) => focus.setPreset(cards[i].id))}>
               {#each cards as c (c.id)}
-                <button type="button" class="preset" class:on={focus.prefs.preset === c.id} role="radio" aria-checked={focus.prefs.preset === c.id} title={c.title} onclick={() => focus.setPreset(c.id)}>
+                <button type="button" class="preset" class:on={focus.prefs.preset === c.id} role="radio" aria-checked={focus.prefs.preset === c.id} tabindex={focus.prefs.preset === c.id ? 0 : -1} title={c.title} onclick={() => focus.setPreset(c.id)}>
                   {#if c.dash}
                     <svg width="44" height="44" viewBox="0 0 48 48" aria-hidden="true">
                       <circle class="rest" cx="24" cy="24" r="19" />

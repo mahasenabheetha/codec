@@ -6,6 +6,12 @@ All notable changes to codec are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.12.0] - 2026-11-28
+
+The interface redesign, Spectrum, second part (decision 106): the
+graphs, the lens views, the logs, the tools and Focus & breaks.
+Frontend only; nothing about what codec reads or computes changes.
+
 ### Changed
 
 - **New app icon, Spectrum keys.** The YAML-key mark now shows each
@@ -133,6 +139,29 @@ All notable changes to codec are documented here. The format follows
   sessions in a pane of their own, and the breaks taken against the
   breaks due. A break on screen takes its reminder's colour, with a
   title for what to do and the seconds gone and left under its bar.
+- **Copy beside the value.** In Timestamp, Hash, JWT (the claims and
+  the header) and CIDR's subnets, a value's Copy button sits right
+  after it, not at the far end of the row.
+- **Docs.** New screenshots of Helm, Kustomize, Resources, Argo, the
+  GitHub and GitLab pipelines, Compose, Ansible, JWT, the Log viewer,
+  Commands, Sanitize and Focus & breaks, the README's demo and the
+  social preview, all in the new look.
+
+### Fixed
+
+- **Log viewer.** **/** and *Go to the search box* work from Steps,
+  Pins and Compare too: they go to the entries and put the cursor in
+  the search. Pins no longer break when a column has the same name as
+  the step. Compare shows no difference in how long a run took when
+  one of the logs has no times.
+- **Hash.** The note under the fingerprint no longer says that two
+  pictures alike mean the digests match; it points to Expected.
+- **JSON tree.** The path picked over the tree clears when the input
+  changes.
+- **Time formats.** Python's `%%` is a percent sign, not a year.
+- **Keyboard.** QR code's error correction, the timer presets and the
+  breathing rhythm move with the arrow keys, like the other choices,
+  and are one stop for Tab.
 
 ## [3.11.0] - 2026-11-27
 

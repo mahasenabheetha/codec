@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { radioKeys } from '../../lib/utils/radio'
   import { layout } from '../../lib/stores/layout.svelte'
   import { settingsRoute } from '../../lib/stores/router.svelte'
   import { settingsGoto } from '../settings/goto.svelte'
@@ -139,9 +140,9 @@
 
         <Card class="box hued" style="--tool: {hueVar('teal')}">
           <strong>Breathing rhythm</strong>
-          <div class="chips" role="radiogroup" aria-label="Breathing rhythm">
+          <div class="chips" role="radiogroup" aria-label="Breathing rhythm" tabindex="-1" onkeydown={(e) => radioKeys(e, (i) => (p.rhythm = rhythms[i].value))}>
             {#each rhythms as x (x.value)}
-              <Chip selected={p.rhythm === x.value} role="radio" aria-checked={p.rhythm === x.value} onclick={() => (p.rhythm = x.value)}>{x.label}</Chip>
+              <Chip selected={p.rhythm === x.value} role="radio" aria-checked={p.rhythm === x.value} tabindex={p.rhythm === x.value ? 0 : -1} onclick={() => (p.rhythm = x.value)}>{x.label}</Chip>
             {/each}
           </div>
           <div class="breath" aria-hidden="true">

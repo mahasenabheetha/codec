@@ -268,7 +268,8 @@
   }
   .row {
     display: grid;
-    grid-template-columns: 120px minmax(0, 1fr) auto;
+    grid-template-columns: 120px minmax(0, max-content) auto;
+    justify-content: start;
     align-items: start;
     gap: var(--s-3);
     padding: var(--s-3) var(--s-4);

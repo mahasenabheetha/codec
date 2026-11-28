@@ -143,7 +143,7 @@
       </header>
       {#if tab === 'claims'}
         <table>
-          <thead><tr><th>Claim</th><th>Value</th><th>Means</th><th><span class="sr-only">Copy</span></th></tr></thead>
+          <thead><tr><th>Claim</th><th>Value</th><th>Means</th></tr></thead>
           <tbody>
             {#each claims as key (key)}
               {@const value = payload[key]}
@@ -151,14 +151,13 @@
                 <td><code class="key">{key}</code></td>
                 <td>
                   {#if timeClaims.has(key) && typeof value === 'number'}
-                    <span class="mono num" title="The claim as written: seconds since 1970">{value}</span>
+                    <span class="val"><span class="mono num" title="The claim as written: seconds since 1970">{value}</span><IconButton icon={Copy} tone="copy" label="Copy {key}" size="sm" onclick={() => copyText(raw(value), key)} /></span>
                     <span class="when">{absolute(value)} · {relative(value)}</span>
                   {:else}
-                    <span class="mono" class:str={typeof value === 'string'}>{show(value)}</span>
+                    <span class="val"><span class="mono" class:str={typeof value === 'string'}>{show(value)}</span><IconButton icon={Copy} tone="copy" label="Copy {key}" size="sm" onclick={() => copyText(raw(value), key)} /></span>
                   {/if}
                 </td>
                 <td class="means">{means(key, value)}</td>
-                <td class="act"><IconButton icon={Copy} tone="copy" label="Copy {key}" size="sm" onclick={() => copyText(raw(value), key)} /></td>
               </tr>
             {/each}
           </tbody>
@@ -402,10 +401,15 @@
   tr:last-child td {
     border-bottom: none;
   }
-  td.act {
-    width: 1%;
-    padding: var(--s-1) var(--s-2);
-    vertical-align: middle;
+  /* A value and its Copy button side by side (Copy right after it). */
+  .val {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-1);
+    max-width: 100%;
+  }
+  .val > span {
+    min-width: 0;
   }
   .key {
     font-family: var(--font-mono);
@@ -433,7 +437,8 @@
 
   .vr {
     display: grid;
-    grid-template-columns: 64px minmax(0, 1fr) auto;
+    grid-template-columns: 64px minmax(0, max-content) auto;
+    justify-content: start;
     align-items: center;
     gap: var(--s-2);
     min-height: calc(var(--control-h) + var(--s-1));

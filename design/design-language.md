@@ -485,7 +485,11 @@ them when it changes, and rename the SVG if browser tabs keep the old one.
   **Copy**. An option that is how a result is written (hex or base64,
   a diff's layout) is a display choice and is remembered; what was
   typed is not.
-  Results with several values give each its own copy button.
+  Results with several values give each its own copy button, right
+  after its value (not at the far end of the row).
+  A row of choices that is not a `SegmentedControl` (cards, chips) is a
+  `radiogroup` whose chosen radio alone has tabindex 0, and moves with
+  the arrow keys through `radioKeys` (`lib/utils/radio.ts`).
 - **Persistence.** `persisted()` is for display preferences only: the
   theme, sizes of panes, which tools are pinned or were opened last,
   the palette's last commands. Never persist tool input, what-if edits

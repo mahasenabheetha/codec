@@ -240,13 +240,12 @@
               </div>
               <div class="scroll">
               <table class="subnets">
-                <thead><tr><th>Subnet</th><th class="n">Hosts</th><th><span class="sr">Copy</span></th></tr></thead>
+                <thead><tr><th>Subnet</th><th class="n">Hosts</th></tr></thead>
                 <tbody>
                   {#each subs as s, i (s)}
                     <tr>
-                      <td><span class="sub hued" style:--tool={hueVar(subnetHues[i % subnetHues.length])}><span class="sw"></span><code>{s}</code></span></td>
+                      <td><span class="sub hued" style:--tool={hueVar(subnetHues[i % subnetHues.length])}><span class="sw"></span><code>{s}</code></span><IconButton icon={Copy} tone="copy" size="sm" label="Copy {s}" onclick={() => copyText(s, 'Subnet')} /></td>
                       <td class="n"><code>{groupDigits(split.result.each.hosts)}</code></td>
-                      <td class="n"><IconButton icon={Copy} tone="copy" size="sm" label="Copy {s}" onclick={() => copyText(s, 'Subnet')} /></td>
                     </tr>
                   {/each}
                 </tbody>
@@ -466,13 +465,6 @@
   .subnets code {
     color: var(--fg-0);
     user-select: all;
-  }
-  .sr {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
   }
   .num {
     width: 64px;
