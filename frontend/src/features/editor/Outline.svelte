@@ -123,9 +123,11 @@
     color: var(--syn-key);
     font-size: var(--fs-sm);
   }
+  /* Right after the name (a count like {10}, "hosts web"), so the
+     two read together; it is cut short first when the row is narrow. */
   .detail {
     min-width: 0;
-    margin-left: auto;
+    margin-left: var(--s-1);
     padding-right: var(--s-2);
     overflow: hidden;
     text-overflow: ellipsis;

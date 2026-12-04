@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/mahasenabheetha/codec/v2/internal/config"
+	"github.com/mahasenabheetha/codec/v2/internal/githead"
 	"github.com/mahasenabheetha/codec/v2/internal/sample"
 	"github.com/mahasenabheetha/codec/v2/internal/workspace"
 )
@@ -127,6 +128,18 @@ func (s *Server) view() workspaceView {
 // GET /api/v2/workspace
 func (s *Server) handleWorkspace(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.view())
+}
+
+// GET /api/v2/workspace/git: the open folder's Git branch, read from
+// .git/HEAD ({} outside a repository). Asked for again when the window
+// gets the focus, since a branch switch makes no event here.
+func (s *Server) handleGitHead(w http.ResponseWriter, r *http.Request) {
+	ws := s.current()
+	if ws == nil {
+		writeJSON(w, http.StatusOK, githead.Head{})
+		return
+	}
+	writeJSON(w, http.StatusOK, githead.Read(ws.Root()))
 }
 
 // POST /api/v2/workspace/open {"path": "..."}

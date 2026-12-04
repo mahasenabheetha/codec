@@ -16,6 +16,8 @@
 </script>
 
 <script lang="ts">
+  import { loadScriptLangs, yamlLines } from './syntax'
+
   // A merged configuration as text, each line marked with where it was
   // written; clicking a mark opens that place. Shared by the CI and
   // Compose lenses (both build it with yamlkit's layered merge).
@@ -30,6 +32,18 @@
   }
 
   let { lines, home, layers, onjump }: Props = $props()
+
+  // Coloured as YAML, with its scripts (run:, script:) in their own
+  // language (3.13.0); drawn again once those languages are loaded.
+  const text = $derived(lines.map((l) => l.text).join('\n'))
+  let loaded = $state(0)
+  $effect(() => {
+    loadScriptLangs(text).then((more) => more && loaded++)
+  })
+  const pieces = $derived.by(() => {
+    void loaded
+    return yamlLines(text)
+  })
 
   const base = (f: string | undefined) => (f ? f.split('/').pop()! : '')
 
@@ -48,7 +62,7 @@
   {#each lines as l, i (i)}
     {@const m = mark(l)}
     <div class="eline" role="listitem">
-      <span class="etext">{l.text}</span>
+      <span class="etext">{#each pieces[i] ?? [] as p, j (j)}{#if p.cls}<span class={p.cls}>{p.text}</span>{:else}{p.text}{/if}{/each}</span>
       {#if m}
         <button
           type="button"

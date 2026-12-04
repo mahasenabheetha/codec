@@ -48,6 +48,7 @@
   import { folderIconUrl } from './icons.svelte'
   import { buildTree, flatten, type TreeNode } from './tree'
   import { openFolder, openSample, workspace as ws } from './workspace.svelte'
+  import GitBranchChip from './GitBranch.svelte'
 
   // Kinds hidden by the type filter; empty = show everything.
   const shown = new SvelteSet<string>()
@@ -208,7 +209,10 @@
   <header>
     <Tile icon={viewIcon.explorer} size="sm" solid={!!ws.info?.open} />
     {#if ws.info?.open}
-      <span class="name" title={ws.info.root}>{ws.info.name}</span>
+      <div class="title">
+        <span class="name" title={ws.info.root}>{ws.info.name}</span>
+        <GitBranchChip plain />
+      </div>
     {:else}
       <span class="name muted">Explorer</span>
     {/if}
@@ -330,8 +334,15 @@
     border-bottom: 1px solid var(--border);
     flex: 0 0 auto;
   }
-  .name {
+  /* The folder's name, and its Git branch under it when it has one. */
+  .title {
     flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.25;
+  }
+  .name {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -340,6 +351,7 @@
     font-weight: var(--fw-semibold);
   }
   .muted {
+    flex: 1;
     color: var(--fg-2);
   }
   .actions {

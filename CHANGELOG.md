@@ -6,6 +6,45 @@ All notable changes to codec are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.13.0] - 2026-12-04
+
+Small things from use (decision 107): durations, the Git branch,
+scripts inside YAML in their own language, and the Outline's counts
+back beside their keys.
+
+### Added
+
+- **Time → Durations**: a length of time written any common way
+  (`5400`, `90m`, `1h30m`, `1:30:00`, `PT1H30M`, `2d 4h`, or days,
+  hours, minutes and seconds in their own fields) shown in words, in
+  every unit from milliseconds to weeks, as a clock, a Go or Kubernetes
+  duration, ISO 8601 and a .NET TimeSpan, and when it ends if it
+  starts now.
+- **Git branch**: in a Git repository, the branch shows under the
+  folder name in the Explorer and above an open file; a detached HEAD
+  shows its short commit hash. Read from `.git/HEAD` without running
+  git (so it works in the container image too), and again whenever
+  the window gets the focus, so a switch in a terminal shows up.
+- **Scripts inside YAML in their own language**: a GitHub `run:`
+  (in the step's `shell:`), a GitLab or Azure `script:`, `bash:` or
+  `pwsh:`, Argo's `script.source`, the string after `sh -c`, Compose's
+  `command` and healthcheck, Ansible's `shell`, and a ConfigMap's
+  `entrypoint.sh` are coloured as shell, PowerShell, Python,
+  JavaScript and so on, in the editor, an Argo step's template, a
+  pipeline's or Compose's effective configuration and Helm's rendered
+  manifests. A `#!` line names the language when nothing else does;
+  template expressions keep their colour, and Argo's filled-in and
+  run-time marks stay over the script's colours.
+- **Docs.** A new screenshot of the GitLab pipeline with the build
+  job's script coloured; the sample's build job has a script of a few
+  lines to show it.
+
+### Fixed
+
+- **Outline**: a key's count (`{10}`, `[3]`) and other details sit
+  right after its name again, not at the far edge of the row, so the
+  two read together.
+
 ## [3.12.0] - 2026-11-28
 
 The interface redesign, Spectrum, second part (decision 106): the

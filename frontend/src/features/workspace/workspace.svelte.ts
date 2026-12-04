@@ -4,12 +4,14 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
 import { ApiError, eventStream, request } from '../../lib/api/client'
 import {
+  getGitHead,
   getTree,
   getWorkspace,
   openSampleWorkspace,
   openWorkspace,
   type FileChange,
   type FileEntry,
+  type GitHead,
   type WorkspaceInfo,
 } from '../../lib/api/workspace'
 import { layout } from '../../lib/stores/layout.svelte'
@@ -30,6 +32,9 @@ class Workspace {
   truncated = $state(false)
   treeLoading = $state(false)
   treeError = $state<string | null>(null)
+  /** The open folder's Git branch (Explorer header, file bar); empty
+   *  outside a repository. */
+  git = $state<GitHead>({})
   /** The server restarted or went away; the page needs a reload. */
   disconnected = $state(false)
 
@@ -69,6 +74,28 @@ class Workspace {
         expandedStore.value = [...this.expanded]
       })
     })
+    // A branch switch in a terminal makes no file event: read HEAD again
+    // when the user comes back to codec.
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', () => this.loadGit())
+      document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && this.loadGit())
+    }
+  }
+
+  /** Read the open folder's Git HEAD again (cheap: one small file). */
+  async loadGit() {
+    const root = this.info?.open ? this.info.root : undefined
+    if (!root) {
+      this.git = {}
+      return
+    }
+    try {
+      const head = await getGitHead()
+      if (this.info?.root !== root) return // another folder was opened meanwhile
+      if (head.branch !== this.git.branch || head.commit !== this.git.commit) this.git = head
+    } catch {
+      // The status bar reports a server that went away.
+    }
   }
 
   /** Load state at startup; reopen the last folder after a server restart. */
@@ -139,6 +166,7 @@ class Workspace {
   }
 
   async loadTree() {
+    void this.loadGit()
     if (!this.info?.open) {
       this.files = []
       return

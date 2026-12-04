@@ -60,6 +60,7 @@
   import FileIcon from './FileIcon.svelte'
   import { editorLang, isSpecific, lookOf } from './filetypes'
   import { workspace as ws } from './workspace.svelte'
+  import GitBranchChip from './GitBranch.svelte'
 
   // One workspace file in an editor. Edits are what-if only: never
   // saved, shown as a diff against disk, reset at will.
@@ -360,8 +361,9 @@
           <span class={i === segments.length - 1 ? 'file' : 'dir'}>{seg}</span>
         {/each}
       </nav>
-      {#if isSpecific(kind) || schema || session.dirty || updated}
+      {#if ws.git.branch || ws.git.commit || isSpecific(kind) || schema || session.dirty || updated}
         <div class="badges">
+          <GitBranchChip max="220px" />
           {#if isSpecific(kind)}<Badge tone="accent">{lookOf(kind).title}{mermaid && previewing && diagramKind ? ` · ${diagramKind}` : ''}</Badge>{/if}
           {#if schema}
             <span class="schema" title={schema.state === 'ok' ? `Checked against ${schema.url}` : schema.message}>

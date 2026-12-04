@@ -22,6 +22,12 @@ build:
   stage: build
   script:
     - echo "Building $APP_NAME"
+    - |
+      mkdir -p dist
+      # one binary per architecture
+      for arch in amd64 arm64; do
+        GOARCH="$arch" go build -o "dist/$APP_NAME-$arch" ./cmd/shop
+      done
   artifacts:
     paths:
       - dist/

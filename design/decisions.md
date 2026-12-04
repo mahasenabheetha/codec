@@ -604,3 +604,10 @@ Settled unless the user reopens them. Add new ones at the bottom:
     the artboards show are in (a Problems summary, the cron week, the
     CIDR bit grid, Mermaid as PNG and the like); behaviour they don't
     show is not (2026-11-27).
+107. 3.13.0 gathers small things from use (asked for 2026-12-04): the
+    Outline count beside the key, a Durations tab in Time, the Git
+    branch of the open folder, and scripts inside YAML highlighted in
+    their own language. A minor release by 73, since three are new
+    features. The branch is read from `.git/HEAD` without running git,
+    so it works in the container image; no dirty-state marker, which
+    would need git or the index (2026-12-04).
