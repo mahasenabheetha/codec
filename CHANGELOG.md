@@ -6,6 +6,12 @@ All notable changes to codec are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.13.0] - 2026-12-04
+
+Small things from use (decision 107): durations, the Git branch,
+scripts inside YAML in their own language, and the Outline's counts
+back beside their keys.
+
 ### Added
 
 - **Time → Durations**: a length of time written any common way
@@ -29,6 +35,9 @@ All notable changes to codec are documented here. The format follows
   manifests. A `#!` line names the language when nothing else does;
   template expressions keep their colour, and Argo's filled-in and
   run-time marks stay over the script's colours.
+- **Docs.** A new screenshot of the GitLab pipeline with the build
+  job's script coloured; the sample's build job has a script of a few
+  lines to show it.
 
 ### Fixed
 

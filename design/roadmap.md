@@ -106,21 +106,7 @@ values) on the favicon, PWA and desktop icons, the docs and the rail.
 
 **3.11.0** (the system, the shell and the workspace) and **3.12.0**
 (the views) are released (see [Done](#done)); their plans are in git
-history.
-
-### 3.13.0: small things from use
-
-Asked for 2026-12-04 (decision 107): four small additions and one fix,
-built on the Spectrum parts. Frontend, plus one small read-only
-endpoint for the branch.
-
-| Task | What |
-|---|---|
-| T1 | Outline: a collapsed key's count (`{10}`, `[3]`) sits right after its name again, not at the row's right edge |
-| T2 | Time → Durations: one field reads `5400`, `90m`, `1h30m`, `1:30:00`, `PT1H30M`, `2d 4h` (a bare number in the unit picked beside it), or day/hour/minute/second fields; shows it in words, in every unit (ms to weeks), as a clock, Go/Kubernetes and ISO 8601, each with Copy after the value, and when it ends if started now |
-| T3 | The Git branch of the open folder: read from `.git/HEAD` (no git program; worktrees and submodules followed, a detached HEAD as its short hash, nothing outside a repository), shown beside the folder name in the Explorer and in the bar above the open file; read again when the window gets the focus and when the tree refreshes |
-| T4 | Scripts inside YAML highlighted in their own language: `run`, `script`, `bash`, `pwsh`, Argo `script.source`, `sh -c` arguments, Ansible `shell`/`command`, Compose `command`/`entrypoint`/healthcheck, ConfigMap keys ending `.sh`/`.py`/`.ps1`; the language from the step's `shell`, Argo's `command` or image, or a `#!` line; template expressions keep their colour. In the Argo, pipeline and Compose detail panes, the Helm rendered manifests and the file editor |
-| T5 | Release: docs, screenshots, CHANGELOG, Done row |
+history. So is **3.13.0** (small things from use, decision 107).
 
 ### Later
 The rest of "Next", picked up when it fits.
@@ -190,6 +176,7 @@ script or a Makefile target.
 
 | Version | Items |
 |---|---|
+| 3.13.0 | Small things from use (decision 107): the Outline's count beside its key again; Time → Durations, any common way in (seconds, `1h30m`, `1:30:00`, ISO 8601, or by parts) and out in words, every unit, a clock, Go/Kubernetes, ISO 8601 and .NET, with when it ends if started now; the open folder's Git branch in the Explorer and above an open file, read from `.git/HEAD`; scripts inside YAML (`run:`, `script:`, Argo `script.source`, `sh -c`, Compose, Ansible, ConfigMap files of code) coloured in their own language in the editor, Argo's step template, pipeline and Compose effective configuration and Helm's rendered manifests |
 | 3.12.0 | The interface redesign, Spectrum, second part (decision 106): graphs with nodes as a tile, a name and a line, the selection lit, a legend card, minimap and zoom at the bottom right; lens views as framed panes with tabs and counts, Kustomize's layers and patches, Resources' inventory; the Log viewer with a strip of files, Steps on a timeline, Fields filled and distinct, where the pins sit, Compare as a table; tools with what Smart paste detected, Base64 as cells, JWT's validity timeline, JSON's typed tree, CSV column profiles, Sanitize by kind, Quote's layers; Timestamp on a month and around the world, Cron's week, Formats in one colour per part, the hash fingerprint, the CIDR bit grid, Regex groups in colour, Colour harmony; Focus & breaks with presets as dials, reminder cards in their colours and Today's day strip; Copy beside its value, arrow keys in every choice, fixes from a review, new screenshots |
 | 3.11.0 | The interface redesign, Spectrum, first part (decision 106): livelier Dark and Light, each tool colour as a tile, a wash, a line and a soft fill, with words on it kept readable; one icon per thing with one stroke, the codec mark on the rail and the eight-colour strip; shared parts redrawn (tiles, segmented controls with counts, chips, fields, panes with a top line, cards with an edge, menus, toasts, tooltips); the rail with tiles, the version and the Problems count, tabs with a +N list and a drop line, a status bar led by the view, a palette with tiles and Ctrl+Enter for a fresh tab; narrow layouts and Tool colours off checked; Home with a search hero, Pinned, Opened lately and the folder's files by kind; the workspace views on washed headers (Problems summary, Query by file with a hint, Compare cards, New, Find in Files with Match N of M, Clone's Save as…, Markdown and Mermaid previews, Mermaid to PNG); an accessibility pass, the design language for Spectrum, new screenshots |
 | 3.10.3 | Mermaid diagrams: `.mmd` and `.mermaid` files and ```` ```mermaid ```` blocks in a Markdown preview, drawn by the bundled Mermaid at its strict security level with its SVG cleaned again, redrawn on edits and theme changes; the Markdown preview in colour (headings, lists, quotes, code, tables, task boxes) with GitHub alerts as callouts; a file tab's effect loop fixed; CI downloads Go modules with retries |
