@@ -6,6 +6,15 @@ All notable changes to codec are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Time → Durations**: a length of time written any common way
+  (`5400`, `90m`, `1h30m`, `1:30:00`, `PT1H30M`, `2d 4h`, or days,
+  hours, minutes and seconds in their own fields) shown in words, in
+  every unit from milliseconds to weeks, as a clock, a Go or Kubernetes
+  duration, ISO 8601 and a .NET TimeSpan, and when it ends if it
+  starts now.
+
 ### Fixed
 
 - **Outline**: a key's count (`{10}`, `[3]`) and other details sit

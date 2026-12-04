@@ -16,6 +16,7 @@ import Clock from '@lucide/svelte/icons/clock'
 import CalendarClock from '@lucide/svelte/icons/calendar-clock'
 import CalendarSync from '@lucide/svelte/icons/calendar-sync'
 import CalendarCog from '@lucide/svelte/icons/calendar-cog'
+import Hourglass from '@lucide/svelte/icons/hourglass'
 import Earth from '@lucide/svelte/icons/earth'
 import Hash from '@lucide/svelte/icons/hash'
 import Link from '@lucide/svelte/icons/link'
@@ -214,7 +215,7 @@ export const tools: ToolDef[] = [
     id: 'time',
     title: 'Time',
     group: 'Utilities',
-    description: 'Epoch timestamps, time zones, date formats and cron schedules in plain words.',
+    description: 'Epoch timestamps, durations, time zones, date formats and cron schedules in plain words.',
     icon: Clock,
     hue: 'cyan',
     keywords: ['date', 'time'],
@@ -225,6 +226,13 @@ export const tools: ToolDef[] = [
         description: 'Epoch seconds or milliseconds to local, UTC and ISO time, and back.',
         icon: CalendarClock,
         keywords: ['epoch', 'unix', 'date', 'iso 8601', 'now'],
+      },
+      {
+        id: 'durations',
+        title: 'Durations',
+        description: 'A length of time in seconds, minutes, hours and days, and as a clock, Go, ISO 8601 or .NET duration.',
+        icon: Hourglass,
+        keywords: ['duration', 'seconds', 'minutes', 'hours', 'convert', 'elapsed', 'timeout', 'iso 8601', 'timespan', 'how long'],
       },
       {
         id: 'zones',

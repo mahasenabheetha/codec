@@ -182,7 +182,7 @@ Open a section for screenshots and the details.
 | **Encode and generate** | URL and hex, hashes and HMAC, file checksums, random secrets, passwords and passphrases with their strength, UUIDs (v4, v7, v5, v3), htpasswd lines, test data as JSON, CSV, YAML or SQL, QR codes made and read, colours with WCAG contrast. |
 | **Network** | CIDR ranges (subnets, overlaps), IP addresses, a URL builder, curl ⇄ fetch, HTTP status codes. |
 | **Text and tables** | A text diff, a name in every case checked against Kubernetes, Helm and env-var rules, CSV or TSV as a table to sort, filter and convert. |
-| **Time** | Timestamps, time zones with a working-hours overlap, date formats, cron schedules in plain words with their next runs, a regex tester that explains the pattern. |
+| **Time** | Timestamps, durations in every unit and format, time zones with a working-hours overlap, date formats, cron schedules in plain words with their next runs, a regex tester that explains the pattern. |
 
 Tools with tabs (Smart paste, Base64, Compare, JSON & YAML, the Ansible
 log, the Log viewer) keep several inputs open at once. **Send to** hands
