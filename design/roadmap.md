@@ -108,6 +108,20 @@ values) on the favicon, PWA and desktop icons, the docs and the rail.
 (the views) are released (see [Done](#done)); their plans are in git
 history.
 
+### 3.13.0: small things from use
+
+Asked for 2026-12-04 (decision 107): four small additions and one fix,
+built on the Spectrum parts. Frontend, plus one small read-only
+endpoint for the branch.
+
+| Task | What |
+|---|---|
+| T1 | Outline: a collapsed key's count (`{10}`, `[3]`) sits right after its name again, not at the row's right edge |
+| T2 | Time → Durations: one field reads `5400`, `90m`, `1h30m`, `1:30:00`, `PT1H30M`, `2d 4h` (a bare number in the unit picked beside it), or day/hour/minute/second fields; shows it in words, in every unit (ms to weeks), as a clock, Go/Kubernetes and ISO 8601, each with Copy after the value, and when it ends if started now |
+| T3 | The Git branch of the open folder: read from `.git/HEAD` (no git program; worktrees and submodules followed, a detached HEAD as its short hash, nothing outside a repository), shown beside the folder name in the Explorer and in the bar above the open file; read again when the window gets the focus and when the tree refreshes |
+| T4 | Scripts inside YAML highlighted in their own language: `run`, `script`, `bash`, `pwsh`, Argo `script.source`, `sh -c` arguments, Ansible `shell`/`command`, Compose `command`/`entrypoint`/healthcheck, ConfigMap keys ending `.sh`/`.py`/`.ps1`; the language from the step's `shell`, Argo's `command` or image, or a `#!` line; template expressions keep their colour. In the Argo, pipeline and Compose detail panes, the Helm rendered manifests and the file editor |
+| T5 | Release: docs, screenshots, CHANGELOG, Done row |
+
 ### Later
 The rest of "Next", picked up when it fits.
 

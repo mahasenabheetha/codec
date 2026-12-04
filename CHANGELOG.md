@@ -6,6 +6,12 @@ All notable changes to codec are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Outline**: a key's count (`{10}`, `[3]`) and other details sit
+  right after its name again, not at the far edge of the row, so the
+  two read together.
+
 ## [3.12.0] - 2026-11-28
 
 The interface redesign, Spectrum, second part (decision 106): the
