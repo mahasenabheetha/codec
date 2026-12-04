@@ -54,6 +54,15 @@ export interface FileChange {
 
 export const getWorkspace = () => request<WorkspaceInfo>('GET', '/api/v2/workspace')
 
+/** Where the open folder's Git HEAD points: a branch, or a short commit
+ *  hash when detached; neither outside a repository. */
+export interface GitHead {
+  branch?: string
+  commit?: string
+}
+
+export const getGitHead = () => request<GitHead>('GET', '/api/v2/workspace/git')
+
 export const openWorkspace = (path: string) => request<WorkspaceInfo>('POST', '/api/v2/workspace/open', { path })
 
 /** Writes the built-in sample repository to codec's cache folder and opens it. */

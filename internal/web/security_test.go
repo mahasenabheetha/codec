@@ -124,6 +124,31 @@ func TestWorkspaceAPI(t *testing.T) {
 	}
 }
 
+func TestGitHeadAPI(t *testing.T) {
+	s := New(testOptions(true))
+	defer s.Close()
+	get := func() string {
+		return strings.TrimSpace(call(s, "GET", "/api/v2/workspace/git", "127.0.0.1:8765", s.Token(), "", "").Body.String())
+	}
+	if got := get(); got != "{}" {
+		t.Errorf("nothing open: %s", got)
+	}
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, ".git"), 0o755)
+	os.WriteFile(filepath.Join(root, ".git", "HEAD"), []byte("ref: refs/heads/feature/x\n"), 0o644)
+	if err := s.OpenWorkspace(root); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(); got != `{"branch":"feature/x"}` {
+		t.Errorf("open repository: %s", got)
+	}
+	// Switching branches is seen on the next request.
+	os.WriteFile(filepath.Join(root, ".git", "HEAD"), []byte("ref: refs/heads/main\n"), 0o644)
+	if got := get(); got != `{"branch":"main"}` {
+		t.Errorf("after a switch: %s", got)
+	}
+}
+
 func TestImageAPI(t *testing.T) {
 	outside := t.TempDir()
 	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89")

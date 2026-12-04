@@ -266,6 +266,8 @@ Files over 8 MB are not listed or read.
   Settings: `GET /settings` (codec's folders, Helm profiles of every
   chart, recent folders); `POST /settings/forget` {helm?: {chart,
   profile?}, recent?}. `POST /workspace/sample` opens the sample.
+  `GET /workspace/git` → {branch?, commit?}: the open folder's HEAD,
+  read from `.git/HEAD` without running git (`internal/githead`).
 - Errors: `{"error": "...", "line"?, "column"?, "file"?}` with 400 for
   caller bugs, 422 for bad input, 404 missing, 500 unexpected.
 - Push updates via Server-Sent Events, `GET /api/v2/events`: `workspace`

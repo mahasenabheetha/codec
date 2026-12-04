@@ -138,6 +138,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/v2/update", s.handleUpdate)
 	mux.HandleFunc("POST /api/v2/update/settings", s.handleUpdateSettings)
 	mux.HandleFunc("GET /api/v2/workspace", s.handleWorkspace)
+	mux.HandleFunc("GET /api/v2/workspace/git", s.handleGitHead)
 	mux.HandleFunc("POST /api/v2/workspace/open", s.handleOpen)
 	mux.HandleFunc("POST /api/v2/workspace/sample", s.handleOpenSample)
 	mux.HandleFunc("GET /api/v2/fs/dirs", s.handleDirs)

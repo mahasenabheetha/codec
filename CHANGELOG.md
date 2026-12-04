@@ -14,6 +14,11 @@ All notable changes to codec are documented here. The format follows
   every unit from milliseconds to weeks, as a clock, a Go or Kubernetes
   duration, ISO 8601 and a .NET TimeSpan, and when it ends if it
   starts now.
+- **Git branch**: in a Git repository, the branch shows under the
+  folder name in the Explorer and above an open file; a detached HEAD
+  shows its short commit hash. Read from `.git/HEAD` without running
+  git (so it works in the container image too), and again whenever
+  the window gets the focus, so a switch in a terminal shows up.
 
 ### Fixed
 
