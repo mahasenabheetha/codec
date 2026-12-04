@@ -36,6 +36,7 @@
   import LensGrid from '../../lib/components/LensGrid.svelte'
   import Select from '../../lib/components/Select.svelte'
   import Tile from '../../lib/components/Tile.svelte'
+  import { classRuns, loadScriptLangs, yamlClasses, type Piece } from '../../lib/components/syntax'
   import { hueVar } from '../../lib/tools'
   import { isAbort } from '../../lib/api/client'
   import {
@@ -144,6 +145,25 @@
   const container = $derived(byId.get(containerId))
   const kids = $derived((container?.children ?? []).map((id) => byId.get(id)!).filter(Boolean))
   const selected = $derived(byId.get(selectedId) ?? container)
+
+  // The selected template coloured as YAML, its scripts in their own
+  // language (3.13.0); each filled-in or run-time part keeps its mark
+  // over those colours. Drawn again once a script's language loads.
+  let langsLoaded = $state(0)
+  const bodyText = $derived((selected?.body ?? []).map((p) => p.text).join(''))
+  $effect(() => {
+    loadScriptLangs(bodyText).then((more) => more && langsLoaded++)
+  })
+  const bodyPieces = $derived.by((): Piece[][] => {
+    void langsLoaded
+    const cls = yamlClasses(bodyText)
+    let at = 0
+    return (selected?.body ?? []).map((p) => {
+      const runs = classRuns(bodyText, cls, at, at + p.text.length)
+      at += p.text.length
+      return runs
+    })
+  })
 
   const trail = $derived.by(() => {
     const out: ArgoNode[] = []
@@ -566,7 +586,7 @@
 
           {#if selected.body?.length}
             <h3>Template, with these values</h3>
-            <pre class="block">{#each selected.body as p, i (i)}<span class="p {p.kind ?? ''}" title={partTitle(p)}>{p.text}</span>{/each}</pre>
+            <pre class="block">{#each selected.body as p, i (i)}<span class="p {p.kind ?? ''}" title={partTitle(p)}>{#each bodyPieces[i] ?? [] as r, j (j)}{#if r.cls}<span class={r.cls}>{r.text}</span>{:else}{r.text}{/if}{/each}</span>{/each}</pre>
             <p class="legend">
               <span class="p resolved">filled in</span>
               <span class="p runtime">known at run time</span>
@@ -735,6 +755,15 @@
     color: var(--syn-string);
     background: var(--ok-soft);
     border-radius: 2px;
+  }
+  /* In the template, a filled-in value keeps the colour of the code it is
+     in (a script's, YAML's) under its tint; run-time, missing and render-
+     first parts keep their own colour over the code's. */
+  .block .p.resolved {
+    color: inherit;
+  }
+  .block .p:is(.runtime, .expr, .template, .missing) :global([class^='syn-']) {
+    color: inherit;
   }
   .p.runtime,
   .p.expr {

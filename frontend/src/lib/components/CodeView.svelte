@@ -29,11 +29,11 @@
   import { syntaxHighlighting, bracketMatching, foldGutter, foldKeymap, StreamLanguage } from '@codemirror/language'
   import { yaml as yamlMode } from '@codemirror/legacy-modes/mode/yaml'
   import { json } from '@codemirror/lang-json'
-  import { yaml } from '@codemirror/lang-yaml'
   import { tags as t } from '@lezer/highlight'
   import { theme } from '../stores/theme.svelte'
   import { highlightStyle } from './syntax'
   import { indentFolding, loadedLanguage, loadLanguage } from './languages'
+  import { yamlWithScripts } from './yamlScripts'
 
   // CodeMirror 6 wrapper used for every code/text surface. Phase 04
   // extends it with engine-driven diagnostics and overlays.
@@ -204,7 +204,7 @@
    *  a line tokeniser knows no blocks. */
   function langExt(l: Language): Extension {
     if (l === 'json') return json()
-    if (l === 'yaml') return yaml()
+    if (l === 'yaml') return yamlWithScripts()
     if (l === 'yaml-template') return yamlTemplate
     if (l === 'text') return []
     const lang = loadedLanguage(l)

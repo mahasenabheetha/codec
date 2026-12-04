@@ -427,6 +427,9 @@ svg.lucide-icon[width='28'] {
 .syn-punct { color: var(--syn-punct); }
 .syn-accent { color: var(--accent); }
 .syn-err { color: var(--err); }
+/* A template expression inside YAML or one of its scripts (3.13.0), in
+   the editor's run-time colour (pipelines fill them in when they run). */
+.syn-expr { color: var(--syn-expr-rt); }
 
 /* The side panel of a lens view (foldSections, lib/actions): a column
    of sections that fold at their heading, Problems first when it has

@@ -3,9 +3,10 @@
 // code (highlightTo, whose syn-* classes the page that shows them styles).
 import { HighlightStyle, type Language } from '@codemirror/language'
 import { json } from '@codemirror/lang-json'
-import { yaml } from '@codemirror/lang-yaml'
-import { highlightCode, tagHighlighter, tags as t, type Tag } from '@lezer/highlight'
-import { codeLang, loadedLanguage, loadLanguage } from './languages'
+import { yaml, yamlLanguage } from '@codemirror/lang-yaml'
+import { highlightCode, highlightTree, tagHighlighter, tags as t, type Tag } from '@lezer/highlight'
+import { codeLang, loadedLanguage, loadLanguage, type CodeLang } from './languages'
+import { expressions, findScripts } from './scripts'
 
 interface Rule {
   tag: Tag | Tag[]
@@ -117,4 +118,81 @@ export function highlightTo(el: Element, code: string, language: string): boolea
   )
   el.replaceChildren(out)
   return true
+}
+
+// --- YAML with its scripts (3.13.0) ---
+
+/** The code languages the scripts in YAML text are in (scripts.ts). */
+export function scriptLangs(text: string): CodeLang[] {
+  const out = new Set<CodeLang>()
+  for (const s of findScripts(text)) {
+    const c = codeLang(s.lang)
+    if (c) out.add(c)
+  }
+  return [...out]
+}
+
+/** Loads the languages of the scripts in YAML text; true when one was
+ *  not loaded before (so what was drawn is worth drawing again). */
+export async function loadScriptLangs(text: string): Promise<boolean> {
+  const missing = scriptLangs(text).filter((l) => !loadedLanguage(l))
+  await Promise.all(missing.map(loadLanguage))
+  return missing.length > 0
+}
+
+/**
+ * yamlClasses gives each character of YAML text its syn-* class: YAML's,
+ * then each script's in its own language (when loaded), then template
+ * expressions (${{ }}, {{ }}, $[[ ]]) in their colour over both.
+ */
+export function yamlClasses(text: string): (string | undefined)[] {
+  const cls = new Array<string | undefined>(text.length)
+  const tree = yamlLanguage.parser.parse(text)
+  highlightTree(tree, classes, (from, to, c) => cls.fill(c, from, to))
+  for (const s of findScripts(text, tree)) {
+    const code = codeLang(s.lang)
+    const lang = code && loadedLanguage(code)
+    if (!lang) continue
+    // The script's text, and where each of its offsets is in the YAML.
+    const src = s.ranges.map((r) => text.slice(r.from, r.to)).join('')
+    const at = new Int32Array(src.length)
+    let i = 0
+    for (const r of s.ranges) {
+      for (let o = r.from; o < r.to; o++) at[i++] = o
+    }
+    for (const r of s.ranges) cls.fill(undefined, r.from, r.to)
+    highlightTree(lang.parser.parse(src), classes, (from, to, c) => {
+      for (let o = from; o < to; o++) if (src[o] !== '\n') cls[at[o]] = c
+    })
+  }
+  for (const e of expressions(text)) cls.fill('syn-expr', e.from, e.to)
+  return cls
+}
+
+/** Text cut into pieces of one class, from `from` to `to`; a newline ends a piece. */
+export function classRuns(text: string, cls: (string | undefined)[], from = 0, to = text.length): Piece[] {
+  const out: Piece[] = []
+  let start = from
+  for (let i = from + 1; i <= to; i++) {
+    if (i === to || cls[i] !== cls[start] || text[i] === '\n' || text[i - 1] === '\n') {
+      const c = cls[start]
+      out.push(c ? { text: text.slice(start, i), cls: c } : { text: text.slice(start, i) })
+      start = i
+    }
+  }
+  return out
+}
+
+/** YAML text as lines of highlighted pieces, its scripts included. */
+export function yamlLines(text: string): Piece[][] {
+  const cls = yamlClasses(text)
+  const lines: Piece[][] = []
+  let start = 0
+  for (;;) {
+    const end = text.indexOf('\n', start)
+    const stop = end < 0 ? text.length : end
+    lines.push(classRuns(text, cls, start, stop))
+    if (end < 0) return lines
+    start = end + 1
+  }
 }

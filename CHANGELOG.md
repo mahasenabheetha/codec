@@ -19,6 +19,16 @@ All notable changes to codec are documented here. The format follows
   shows its short commit hash. Read from `.git/HEAD` without running
   git (so it works in the container image too), and again whenever
   the window gets the focus, so a switch in a terminal shows up.
+- **Scripts inside YAML in their own language**: a GitHub `run:`
+  (in the step's `shell:`), a GitLab or Azure `script:`, `bash:` or
+  `pwsh:`, Argo's `script.source`, the string after `sh -c`, Compose's
+  `command` and healthcheck, Ansible's `shell`, and a ConfigMap's
+  `entrypoint.sh` are coloured as shell, PowerShell, Python,
+  JavaScript and so on, in the editor, an Argo step's template, a
+  pipeline's or Compose's effective configuration and Helm's rendered
+  manifests. A `#!` line names the language when nothing else does;
+  template expressions keep their colour, and Argo's filled-in and
+  run-time marks stay over the script's colours.
 
 ### Fixed
 
