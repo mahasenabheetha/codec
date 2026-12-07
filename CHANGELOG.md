@@ -6,6 +6,16 @@ All notable changes to codec are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Scripts inside YAML.** A long script with blank lines in it no
+  longer freezes the editor when it opens the file (the script's lines
+  were handed to the shell parser in a way it never finished on).
+- **Argo.** A container template's `args:` are coloured as the script
+  they are when the command comes from the workflow's
+  `templateDefaults` (`command: ["/bin/bash", "-lc"]`), in the editor
+  and in the step's template, which now knows that command.
+
 ## [3.13.0] - 2026-12-04
 
 Small things from use (decision 107): durations, the Git branch,

@@ -78,6 +78,9 @@ interface Ctx {
   /** The text from one offset to another (a string's, or an editor's). */
   slice: (from: number, to: number) => string
   out: Script[]
+  /** The command a template runs when it names none, when the caller
+   *  knows it (the Argo pane shows a template without its workflow). */
+  command?: string[]
 }
 
 const str = (c: Ctx, n: SyntaxNode | null | undefined) => (n ? c.slice(n.from, n.to) : '')
@@ -164,7 +167,16 @@ function lines(text: string, base: number, trim = false): Range[] {
   // Each line but the last takes its newline: a line parser reads lines
   // by their newlines, and the gaps between are only indentation.
   for (let i = 0; i < out.length - 1; i++) out[i].to++
-  return out
+  // Ranges that touch (after a blank line, which has no indentation to
+  // leave out) are one: CodeMirror's line parser never finishes on two
+  // ranges with no gap between them.
+  const merged: Range[] = []
+  for (const r of out) {
+    const last = merged[merged.length - 1]
+    if (last && last.to === r.from) last.to = r.to
+    else merged.push(r)
+  }
+  return merged
 }
 
 /** The language a script's first line names (#!/bin/bash), if it has one. */
@@ -195,6 +207,39 @@ function argv(c: Ctx, list: SyntaxNode[], interp?: ScriptLang): ScriptLang | und
       if (i + 1 < list.length) add(c, list[i + 1], interp)
       else return interp
     }
+  }
+  return undefined
+}
+
+/** A mapping's value for a key, or null. */
+function get(c: Ctx, map: SyntaxNode | null | undefined, key: string): SyntaxNode | null {
+  if (!map || (map.name !== 'BlockMapping' && map.name !== 'FlowMapping')) return null
+  let found: SyntaxNode | null = null
+  for (const p of map.getChildren('Pair')) if (keyOf(c, p) === key) found = valueOf(p)
+  return found
+}
+
+/**
+ * The command an Argo template of a kind (container, script) runs when it
+ * names none: the caller's, or the workflow's `templateDefaults` in the
+ * same document (a WorkflowTemplate's, a CronWorkflow's workflowSpec).
+ */
+function defaultCommand(c: Ctx, p: SyntaxNode, kind: string): string[] {
+  if (c.command) return c.command
+  let doc: SyntaxNode | null = p
+  while (doc && doc.name !== 'Document') doc = doc.parent
+  const spec = get(c, doc?.getChild('BlockMapping'), 'spec')
+  const defaults = get(c, spec, 'templateDefaults') ?? get(c, get(c, spec, 'workflowSpec'), 'templateDefaults')
+  return items(get(c, get(c, defaults, kind), 'command')).map((n) => scalar(c, n) ?? '')
+}
+
+/** The interpreter a command line ending in -c (or -Command, -e) runs. */
+function flagLang(words: string[]): ScriptLang | undefined {
+  const last = words[words.length - 1]?.toLowerCase()
+  if (!last || !shellFlags.has(last)) return undefined
+  for (let i = words.length - 2; i >= 0; i--) {
+    const lang = interpreterLang(words[i])
+    if (lang) return lang
   }
   return undefined
 }
@@ -258,7 +303,7 @@ function pair(c: Ctx, p: SyntaxNode) {
       if (parent === 'script' && isScalar) {
         // Argo's script template: its command, or else its image.
         const sib = siblings(c, p)
-        const cmd = scalar(c, items(sib.get('command') ?? null)[0])
+        const cmd = sib.has('command') ? scalar(c, items(sib.get('command') ?? null)[0]) : defaultCommand(c, p, 'script')[0]
         add(c, v, (cmd ? interpreterLang(cmd) : undefined) ?? imageLang(scalar(c, sib.get('image')) ?? '') ?? 'shell')
       }
       return
@@ -283,12 +328,14 @@ function pair(c: Ctx, p: SyntaxNode) {
         return
       }
       if (k === 'args') {
-        // A container's `args:` after `command: [sh, -c]`.
-        const cmd = items(siblings(c, p).get('command') ?? null)
-        const lang = cmd.length ? argv({ ...c, out: [] }, cmd) : undefined
+        // A container's `args:` after `command: [sh, -c]`, its own or,
+        // in Argo, the workflow's templateDefaults'.
+        const own = siblings(c, p).get('command')
+        const cmd = own ? items(own).map((n) => scalar(c, n) ?? '') : parent === 'container' ? defaultCommand(c, p, 'container') : []
+        const lang = flagLang(cmd)
         const list = items(v)
         if (lang) add(c, list[0], lang)
-        else argv(c, list, interpreterLang(scalar(c, cmd[0]) ?? ''))
+        else argv(c, list, interpreterLang(cmd[0] ?? ''))
         return
       }
       argv(c, items(v))
@@ -304,9 +351,10 @@ function pair(c: Ctx, p: SyntaxNode) {
   }
 }
 
-/** The scripts in YAML text, in order. */
-export function findScripts(text: string, tree: Tree = parser.parse(text)): Script[] {
-  const c: Ctx = { slice: (a, b) => text.slice(a, b), out: [] }
+/** The scripts in YAML text, in order. command: what a template that
+ *  names none runs (Argo's templateDefaults, for a template on its own). */
+export function findScripts(text: string, tree: Tree = parser.parse(text), command?: string[]): Script[] {
+  const c: Ctx = { slice: (a, b) => text.slice(a, b), out: [], command: command?.length ? command : undefined }
   tree.iterate({
     enter(n) {
       if (n.name === 'Pair') pair(c, n.node)

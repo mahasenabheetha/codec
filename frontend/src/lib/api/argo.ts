@@ -56,6 +56,8 @@ export interface ArgoNode {
   error?: string
   note?: string
   body?: ArgoPart[]
+  /** templateDefaults' command, for a template that names none. */
+  command?: string[]
 }
 
 export interface ArgoProblem {

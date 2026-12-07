@@ -123,9 +123,9 @@ export function highlightTo(el: Element, code: string, language: string): boolea
 // --- YAML with its scripts (3.13.0) ---
 
 /** The code languages the scripts in YAML text are in (scripts.ts). */
-export function scriptLangs(text: string): CodeLang[] {
+export function scriptLangs(text: string, command?: string[]): CodeLang[] {
   const out = new Set<CodeLang>()
-  for (const s of findScripts(text)) {
+  for (const s of findScripts(text, undefined, command)) {
     const c = codeLang(s.lang)
     if (c) out.add(c)
   }
@@ -134,8 +134,8 @@ export function scriptLangs(text: string): CodeLang[] {
 
 /** Loads the languages of the scripts in YAML text; true when one was
  *  not loaded before (so what was drawn is worth drawing again). */
-export async function loadScriptLangs(text: string): Promise<boolean> {
-  const missing = scriptLangs(text).filter((l) => !loadedLanguage(l))
+export async function loadScriptLangs(text: string, command?: string[]): Promise<boolean> {
+  const missing = scriptLangs(text, command).filter((l) => !loadedLanguage(l))
   await Promise.all(missing.map(loadLanguage))
   return missing.length > 0
 }
@@ -145,11 +145,11 @@ export async function loadScriptLangs(text: string): Promise<boolean> {
  * then each script's in its own language (when loaded), then template
  * expressions (${{ }}, {{ }}, $[[ ]]) in their colour over both.
  */
-export function yamlClasses(text: string): (string | undefined)[] {
+export function yamlClasses(text: string, command?: string[]): (string | undefined)[] {
   const cls = new Array<string | undefined>(text.length)
   const tree = yamlLanguage.parser.parse(text)
   highlightTree(tree, classes, (from, to, c) => cls.fill(c, from, to))
-  for (const s of findScripts(text, tree)) {
+  for (const s of findScripts(text, tree, command)) {
     const code = codeLang(s.lang)
     const lang = code && loadedLanguage(code)
     if (!lang) continue
