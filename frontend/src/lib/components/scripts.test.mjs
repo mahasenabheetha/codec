@@ -185,3 +185,59 @@ test('scriptOf answers for one node of a tree, as the editor asks', async () => 
   // The block is a script; the key "run" and the value "run" are not.
   assert.deepEqual(seen, [['BlockLiteral', 'powershell', 'Get-Date']])
 })
+
+test('Argo args run in templateDefaults’ command when a template names none', () => {
+  const y = `apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: t
+spec:
+  templateDefaults:
+    container:
+      command: ["/bin/bash", "-lc"]
+  templates:
+    - name: by-default
+      container:
+        args:
+          - |
+            set -eo pipefail
+            echo "{{inputs.parameters.x}}"
+    - name: own
+      container:
+        command: [/app/server]
+        args: [--port, "8080"]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+spec:
+  templates:
+    - name: other-document
+      container:
+        args: ["echo not a script here"]
+`
+  assert.deepEqual(found(y), [['shell', 'set -eo pipefail\necho "{{inputs.parameters.x}}"']])
+  // A template on its own (the Argo pane's) with the command given.
+  const t = `name: by-default
+container:
+  args:
+    - |
+      echo hi
+`
+  assert.deepEqual(findScripts(t, undefined, ['/bin/bash', '-lc']).map((s) => s.lang), ['shell'])
+  assert.deepEqual(findScripts(t).map((s) => s.lang), [])
+})
+
+test('a blank line leaves no two ranges touching (CodeMirror loops on them)', () => {
+  const y = `steps:
+  - run: |
+      echo one
+
+      echo two
+
+
+      echo three
+`
+  const [s] = findScripts(y)
+  for (let i = 1; i < s.ranges.length; i++) assert.ok(s.ranges[i].from > s.ranges[i - 1].to, `ranges ${i - 1} and ${i} touch`)
+  assert.equal(s.ranges.map((r) => y.slice(r.from, r.to)).join(''), 'echo one\n\necho two\n\n\necho three')
+})

@@ -225,6 +225,48 @@ func TestResolveHelmTemplate(t *testing.T) {
 	}
 }
 
+func TestDefaultCommand(t *testing.T) {
+	// templateDefaults' command reaches a container template with none of
+	// its own (its args are then a bash script), not one that has its own.
+	src := `apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  name: w
+spec:
+  entrypoint: main
+  templateDefaults:
+    container:
+      command: ["/bin/bash", "-lc"]
+  templates:
+    - name: main
+      steps:
+        - - name: a
+            template: by-default
+          - name: b
+            template: own
+    - name: by-default
+      container:
+        image: alpine
+        args:
+          - |
+            echo one
+    - name: own
+      container:
+        image: python
+        command: [python, -c]
+        args: ["print(1)"]
+`
+	ix := NewIndex()
+	ix.Add("w.yaml", []byte(src), yamlkit.Parse([]byte(src)))
+	res := Resolve(ix, ix.Specs[0], Options{Bodies: true})
+	if got := res.Node("main/a").Command; !slices.Equal(got, []string{"/bin/bash", "-lc"}) {
+		t.Errorf("by-default: %q", got)
+	}
+	if got := res.Node("main/b").Command; got != nil {
+		t.Errorf("own: %q", got)
+	}
+}
+
 func TestCheck(t *testing.T) {
 	data, _ := os.ReadFile("testdata/broken.yaml")
 	f := yamlkit.Parse(data)

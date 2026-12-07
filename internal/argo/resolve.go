@@ -67,6 +67,10 @@ type Node struct {
 	Error      string   `json:"error,omitempty"`
 	Note       string   `json:"note,omitempty"`
 	Body       []Part   `json:"body,omitempty"`
+	// Command is the command templateDefaults gives a container or
+	// script template that names none (Argo merges templateDefaults into
+	// every template): what the body's args or source run in.
+	Command []string `json:"command,omitempty"`
 }
 
 // Edge orders two children: To runs after From.
@@ -352,6 +356,7 @@ func (r *resolver) expand(n *Node, owner *Spec, t *Template, sc *scope, stack []
 	}
 	if r.opts.Bodies {
 		n.Body = r.body(owner, t, sc)
+		n.Command = defaultCommand(owner, t)
 	}
 	if len(stack) > 40 || len(r.res.Nodes) > 3000 {
 		n.Note = "not expanded further (too deep)"
@@ -651,6 +656,19 @@ func (r *resolver) cond(when string, sc *scope) *Cond {
 		c.Result = "false"
 	}
 	return c
+}
+
+// defaultCommand is templateDefaults' command for a container or script
+// template that has no command of its own, or nil.
+func defaultCommand(owner *Spec, t *Template) []string {
+	if (t.Type != "container" && t.Type != "script") || t.node.Get(t.Type).Get("command") != nil {
+		return nil
+	}
+	var out []string
+	for _, c := range items(owner.node.Get("templateDefaults").Get(t.Type).Get("command")) {
+		out = append(out, c.Str())
+	}
+	return out
 }
 
 // body is a template's text with the known values filled in.

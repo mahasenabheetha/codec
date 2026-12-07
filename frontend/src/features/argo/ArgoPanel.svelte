@@ -152,11 +152,11 @@
   let langsLoaded = $state(0)
   const bodyText = $derived((selected?.body ?? []).map((p) => p.text).join(''))
   $effect(() => {
-    loadScriptLangs(bodyText).then((more) => more && langsLoaded++)
+    loadScriptLangs(bodyText, selected?.command).then((more) => more && langsLoaded++)
   })
   const bodyPieces = $derived.by((): Piece[][] => {
     void langsLoaded
-    const cls = yamlClasses(bodyText)
+    const cls = yamlClasses(bodyText, selected?.command)
     let at = 0
     return (selected?.body ?? []).map((p) => {
       const runs = classRuns(bodyText, cls, at, at + p.text.length)
