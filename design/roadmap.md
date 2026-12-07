@@ -106,7 +106,8 @@ values) on the favicon, PWA and desktop icons, the docs and the rail.
 
 **3.11.0** (the system, the shell and the workspace) and **3.12.0**
 (the views) are released (see [Done](#done)); their plans are in git
-history. So is **3.13.0** (small things from use, decision 107).
+history. So is **3.13.0** (small things from use, decision 107), with its
+fixes in 3.13.1.
 
 ### Later
 The rest of "Next", picked up when it fits.
@@ -176,6 +177,7 @@ script or a Makefile target.
 
 | Version | Items |
 |---|---|
+| 3.13.1 | Scripts inside YAML: no freeze when a long script has blank lines in it (touching line ranges merged for the shell parser); Argo container `args` coloured as the script they are when the command comes from `templateDefaults`, in the editor and the step's template |
 | 3.13.0 | Small things from use (decision 107): the Outline's count beside its key again; Time → Durations, any common way in (seconds, `1h30m`, `1:30:00`, ISO 8601, or by parts) and out in words, every unit, a clock, Go/Kubernetes, ISO 8601 and .NET, with when it ends if started now; the open folder's Git branch in the Explorer and above an open file, read from `.git/HEAD`; scripts inside YAML (`run:`, `script:`, Argo `script.source`, `sh -c`, Compose, Ansible, ConfigMap files of code) coloured in their own language in the editor, Argo's step template, pipeline and Compose effective configuration and Helm's rendered manifests |
 | 3.12.0 | The interface redesign, Spectrum, second part (decision 106): graphs with nodes as a tile, a name and a line, the selection lit, a legend card, minimap and zoom at the bottom right; lens views as framed panes with tabs and counts, Kustomize's layers and patches, Resources' inventory; the Log viewer with a strip of files, Steps on a timeline, Fields filled and distinct, where the pins sit, Compare as a table; tools with what Smart paste detected, Base64 as cells, JWT's validity timeline, JSON's typed tree, CSV column profiles, Sanitize by kind, Quote's layers; Timestamp on a month and around the world, Cron's week, Formats in one colour per part, the hash fingerprint, the CIDR bit grid, Regex groups in colour, Colour harmony; Focus & breaks with presets as dials, reminder cards in their colours and Today's day strip; Copy beside its value, arrow keys in every choice, fixes from a review, new screenshots |
 | 3.11.0 | The interface redesign, Spectrum, first part (decision 106): livelier Dark and Light, each tool colour as a tile, a wash, a line and a soft fill, with words on it kept readable; one icon per thing with one stroke, the codec mark on the rail and the eight-colour strip; shared parts redrawn (tiles, segmented controls with counts, chips, fields, panes with a top line, cards with an edge, menus, toasts, tooltips); the rail with tiles, the version and the Problems count, tabs with a +N list and a drop line, a status bar led by the view, a palette with tiles and Ctrl+Enter for a fresh tab; narrow layouts and Tool colours off checked; Home with a search hero, Pinned, Opened lately and the folder's files by kind; the workspace views on washed headers (Problems summary, Query by file with a hint, Compare cards, New, Find in Files with Match N of M, Clone's Save as…, Markdown and Mermaid previews, Mermaid to PNG); an accessibility pass, the design language for Spectrum, new screenshots |

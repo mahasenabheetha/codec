@@ -6,6 +6,11 @@ All notable changes to codec are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.13.1] - 2026-12-07
+
+Two fixes to 3.13.0's scripts inside YAML, found in a real Argo
+workflow.
+
 ### Fixed
 
 - **Scripts inside YAML.** A long script with blank lines in it no
