@@ -25,6 +25,7 @@
   import ToolTabs from '../shared/ToolTabs.svelte'
   import { TextJob } from '../shared/job.svelte'
   import { cleared, toolShortcuts, toolStatus } from '../shared/tool.svelte'
+  import { onMinute } from '../shared/minute'
   import ZonePicker from './ZonePicker.svelte'
   import { canonicalZone, zoneList, zoneNames } from './zone.svelte'
 
@@ -46,11 +47,13 @@
     const c = call()
     untrack(() => job.schedule(c, 150))
   })
-  // "Now" moves: refresh it each minute while the tab shows it.
+  // "Now" moves: read it again as soon as the tab shows, as each minute
+  // turns, and when the window comes back, so the times and the red line
+  // are never a minute behind.
   $effect(() => {
     if (!active || job.input.trim()) return
-    const id = setInterval(() => job.run(call()), 60_000)
-    return () => clearInterval(id)
+    const c = call()
+    return untrack(() => onMinute(() => job.run(c)))
   })
 
   const zs = $derived(job.result?.zones ?? [])

@@ -6,6 +6,14 @@ All notable changes to codec are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Time → Zones.** "Now" is current at once: the times and the red
+  line are read again as soon as the tab shows, as each minute turns
+  and when the window comes back, instead of on a minute timer that
+  could leave them up to a minute behind (or longer after the window
+  had been in the background).
+
 ## [3.13.1] - 2026-12-07
 
 Two fixes to 3.13.0's scripts inside YAML, found in a real Argo
