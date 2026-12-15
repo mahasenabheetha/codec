@@ -6,6 +6,10 @@ All notable changes to codec are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.13.2] - 2026-12-15
+
+A fix to Time → Zones and dependency updates.
+
 ### Fixed
 
 - **Time → Zones.** "Now" is current at once: the times and the red
