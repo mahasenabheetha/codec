@@ -6,6 +6,25 @@ All notable changes to codec are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.13.2] - 2026-12-15
+
+A fix to Time → Zones and dependency updates.
+
+### Fixed
+
+- **Time → Zones.** "Now" is current at once: the times and the red
+  line are read again as soon as the tab shows, as each minute turns
+  and when the window comes back, instead of on a minute timer that
+  could leave them up to a minute behind (or longer after the window
+  had been in the background).
+
+### Changed
+
+- Dependency updates: the desktop app is built with Wails
+  v3.2.0-nightly.20261205; `golang.org/x/net` v0.64.0 (clears a
+  govulncheck finding in `idna`) with the other Go module updates,
+  and 16 frontend package updates.
+
 ## [3.13.1] - 2026-12-07
 
 Two fixes to 3.13.0's scripts inside YAML, found in a real Argo
