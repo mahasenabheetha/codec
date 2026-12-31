@@ -1,13 +1,13 @@
 // Mermaid diagrams (3.10.3): .mmd and .mermaid files, and ```mermaid
 // blocks in a Markdown preview. The text is untrusted (a repository can
 // hold anything), so:
-//  - Mermaid runs at its strict security level: no click handlers, no
-//    scripts, labels as plain SVG text rather than HTML;
+//  - Mermaid runs at its stricter security level: no click handlers, no
+//    scripts, no links out, no images in labels (labels are SVG text);
 //  - its SVG is then cleaned once more here, and keeps no link that
 //    leaves the diagram (an href that isn't #…), so nothing in it can
 //    run, load from elsewhere or navigate;
 //  - a diagram's own %%{init}%% can't loosen any of that: the security
-//    settings, labels, theme CSS and fonts are locked;
+//    settings, image labels and fonts are locked;
 //  - nothing is fetched: Mermaid is bundled, loaded the first time a
 //    diagram is shown, no icon pack or web font is registered, and CSS
 //    in the SVG keeps no url() that leaves it and no @import.
@@ -118,10 +118,9 @@ export function drawMermaid(text: string): Promise<Drawn> {
     const mermaid = await load()
     mermaid.initialize({
       startOnLoad: false,
-      securityLevel: 'strict',
-      secure: ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering', 'maxEdges', 'htmlLabels', 'flowchart', 'themeCSS', 'fontFamily', 'altFontFamily', 'dompurifyConfig'],
-      htmlLabels: false,
-      flowchart: { htmlLabels: false },
+      securityLevel: 'stricter',
+      imageLabels: false,
+      secure: ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering', 'maxEdges', 'imageLabels', 'fontFamily', 'altFontFamily', 'dompurifyConfig'],
       // A Gantt chart is drawn at a set width with text as big as the
       // other kinds', not across the whole page in 11 px.
       gantt: { useWidth: 960, fontSize: 13, sectionFontSize: 13, barHeight: 24, barGap: 6 },

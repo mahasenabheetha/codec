@@ -6,6 +6,11 @@ All notable changes to codec are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Mermaid 13 draws the diagrams. codec now runs it at its stricter
+  security level with images in labels off.
+
 ## [3.13.2] - 2026-12-15
 
 A fix to Time → Zones and dependency updates.
