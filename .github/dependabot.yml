@@ -12,10 +12,12 @@ updates:
     commit-message:
       prefix: "deps(go)"
     ignore:
-      # kustomize 0.21.3 needs a kube-openapi built for
-      # structured-merge-diff/v7, which k8s.io/apimachinery 0.37 cannot use
-      # (go vet fails) and which also raises the Go version to 1.27. Drop
-      # this once k8s.io 0.38 is out, and update kustomize with it.
+      # Helm 4.3.3 does not build against k8s.io/client-go 0.38, so the
+      # k8s.io modules stay on 0.37. kustomize 0.21.3 needs
+      # structured-merge-diff/v7, which needs apimachinery 0.38. Drop both
+      # once a Helm release builds with 0.38, and update them together.
+      - dependency-name: "k8s.io/*"
+        versions: [">= 0.38.0"]
       - dependency-name: "sigs.k8s.io/kustomize/*"
         versions: [">= 0.21.3"]
     groups:
