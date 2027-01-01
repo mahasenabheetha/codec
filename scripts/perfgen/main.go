@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/goccy/go-yaml"
 )
 
 func must(err error) {
@@ -134,11 +136,20 @@ func main() {
 			g, g, g, g, at(0), at(110), strings.Join(items, ", "))
 	}
 	wf.WriteString("  phase: Succeeded\n")
-	body, err := json.Marshal(map[string]string{"text": wf.String()})
+	request := func(name, text string) { // as the browser sends it
+		body, err := json.Marshal(map[string]string{"text": text})
+		if err != nil {
+			panic(err)
+		}
+		write(filepath.Join(root, "argo", name), string(body))
+	}
+	request("run.json", wf.String())
+	// The same as JSON on one line, which is how Argo compresses it.
+	line, err := yaml.YAMLToJSON([]byte(wf.String()))
 	if err != nil {
 		panic(err)
 	}
-	write(filepath.Join(root, "argo", "run.json"), string(body)) // as the browser sends it
+	request("run-line.json", strings.TrimSpace(string(line)))
 
 	// A 5 MB file: Deployments and Services in one multi-document file.
 	var b strings.Builder

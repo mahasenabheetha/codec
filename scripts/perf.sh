@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 dir="${1:-$(mktemp -d)}"
-[[ -d "$dir/repo10k" && -f "$dir/logs/app.ndjson" && -f "$dir/argo/run.json" ]] || go run ./scripts/perfgen "$dir"
+[[ -d "$dir/repo10k" && -f "$dir/logs/app.ndjson" && -f "$dir/argo/run-line.json" ]] || go run ./scripts/perfgen "$dir"
 now() { perl -MTime::HiRes=time -e 'printf "%d", time * 1000'; } # ms; macOS date has no %N
 path() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else echo "$1"; fi; }
 
@@ -69,3 +69,4 @@ echo "groups      $(call POST "/api/v2/logs/$id/groups" '{"q":""}')"
 
 echo "== 2,000-node Argo run"
 for i in 1 2 3; do echo "status $i    $(call POST /api/v2/argo/status "@$(path "$dir/argo/run.json")")"; done
+echo "one line    $(call POST /api/v2/argo/status "@$(path "$dir/argo/run-line.json")")"

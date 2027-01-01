@@ -4,6 +4,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
+	"unicode/utf8"
 )
 
 // findKey returns the first map pair whose key is key, depth-first.
@@ -106,6 +108,47 @@ func TestScalarRanges(t *testing.T) {
 
 // Regression: goccy counts each comment line twice in CRLF files, which
 // shifted every position after a comment (found on real playbooks).
+// On a long line positions are counted from marks inside it; they must
+// be what counting from the line's start gives.
+func TestLongLinePositions(t *testing.T) {
+	item := `{"name": "é日本", "phase": "Succeeded", "n": 1}`
+	line := "[" + strings.Repeat(item+", ", 200) + item + "]"
+	for _, tc := range []struct{ name, src string }{
+		{"one line", line},
+		{"after a short line", "# é\n" + line + "\n"},
+		{"CRLF", "# é\r\n" + line + "\r\n"},
+		{"with templates", strings.Replace(line, `"n": 1`, `"n": "{{ .é }}"`, 50)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := Parse([]byte(tc.src))
+			if f.HasErrors() || len(f.Docs) == 0 || f.Docs[0].Root == nil || len(f.Docs[0].Root.Items) != 201 {
+				t.Fatalf("not read: %+v", f.Diagnostics)
+			}
+			for i, it := range f.Docs[0].Root.Items {
+				r := findKey(it, "phase").Value.Range
+				if got := tc.src[r.Start.Offset:r.End.Offset]; got != `"Succeeded"` {
+					t.Fatalf("item %d: phase is at %q", i, got)
+				}
+				lineStart := strings.LastIndexByte(tc.src[:r.Start.Offset], '\n') + 1
+				if want := utf8.RuneCountInString(tc.src[lineStart:r.Start.Offset]) + 1; r.Start.Col != want {
+					t.Fatalf("item %d: column %d, want %d", i, r.Start.Col, want)
+				}
+			}
+		})
+	}
+}
+
+// Reading one line takes time in step with its length, not with its
+// square, as it did when each value was looked up from the line's start.
+func TestLongLineIsQuick(t *testing.T) {
+	src := "[" + strings.Repeat(`{"phase": "Succeeded", "type": "Pod"}, `, 8000) + "{}]"
+	began := time.Now()
+	Parse([]byte(src))
+	if took := time.Since(began); took > 10*time.Second {
+		t.Errorf("%d bytes on one line took %v", len(src), took)
+	}
+}
+
 func TestCRLFWithComments(t *testing.T) {
 	src := "# c1\r\n# c2\r\n\r\n- name: x\r\n  run: |\r\n    echo a\r\n    echo b\r\n  after: 1\r\n"
 	root := Parse([]byte(src)).Docs[0].Root
