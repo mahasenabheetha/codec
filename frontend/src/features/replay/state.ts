@@ -176,10 +176,12 @@ export function previousEvent(tl: Timeline, t: number) {
 }
 
 /** The next failure after t. Steps that fail in the same second come one
- *  after another: with the last one shown given, the one after it. */
+ *  after another: with the last one shown given, the one after it. Past
+ *  the last it goes round to the first, so a run opened at its end, where
+ *  nothing is left to come, still leads to what failed. */
 export function nextFailure(tl: Timeline, t: number, shown?: Failure): Failure | undefined {
   const i = shown && Math.abs(shown.time - t) <= eps ? tl.failures.indexOf(shown) : -1
-  return i >= 0 ? tl.failures[i + 1] : tl.failures.find((f) => f.time > t + eps)
+  return (i >= 0 ? tl.failures[i + 1] : tl.failures.find((f) => f.time > t + eps)) ?? tl.failures[0]
 }
 
 /** Longer stretches than this with no event are quiet, in seconds. */

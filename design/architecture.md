@@ -232,7 +232,9 @@ Files over 8 MB are not listed or read.
   pod's name), for the Log viewer, and its `flow` for a replay (steps
   inside groups and loops with their tries, and which sibling waited for
   which, the critical path and the step count); nothing is kept. A replay's
-  state at any second is a pure function of it (`replay/state.ts`).
+  state at any second is a pure function of it (`replay/state.ts`), and so
+  is all that `features/replay` draws; where the run and its log come from
+  is the caller's part (`logs/LogReplay.svelte`).
   CI: `POST /ci/analyze` {path, params, overrides} → stages, jobs
   (steps, matrix, effective config with origins), edges, includes,
   problems; `/yaml/hover|definition|analyze` follow includes and

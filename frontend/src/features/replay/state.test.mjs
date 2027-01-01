@@ -79,8 +79,12 @@ test('from event to event', () => {
 test('each failure in turn, two in the same second as well', () => {
   const seen = []
   let f
-  for (let t = 0; (f = nextFailure(jumpy, t, f)); t = f.time) seen.push([f.time, f.step, f.try])
-  assert.deepEqual(seen, [[10, 'a', 0], [30, 'a', 1], [30, 'b', 0]])
+  for (let t = 0; seen.length < 4; t = f.time) {
+    f = nextFailure(jumpy, t, f)
+    seen.push([f.time, f.step, f.try])
+  }
+  assert.deepEqual(seen, [[10, 'a', 0], [30, 'a', 1], [30, 'b', 0], [10, 'a', 0]])
+  assert.equal(nextFailure(jumpy, 100).time, 10) // from the end, round to the first
   assert.equal(nextFailure(jumpy, 3, jumpy.failures[1]).time, 10) // moved back since
 })
 

@@ -10,11 +10,20 @@ All notable changes to codec are documented here. The format follows
 
 - **Workflow status** reads a big run as `kubectl get wf` prints it,
   with its step details compressed.
+- **Replay** plays an Argo run back: a tab beside Steps in the Log
+  viewer once the workflow's status is added. Every step on one
+  timeline, with its wait for a pod, its tries and its failures; play it
+  at 10 to 300 times the speed, drag to any moment, or jump to the next
+  event or failure. The step's log beside it reads up to that moment.
 - The **Steps** tab says how many steps a run has: groups don't count,
   and a loop is one step, with its items counted apart.
 
 ### Fixed
 
+- JSON on one long line no longer keeps codec busy: a 130 KB workflow
+  status that wasn't read after 15 seconds now takes well under one.
+- The columns of the **Steps** table line up with their headings, and a
+  step's type no longer hides its name.
 - Files saved with Windows PowerShell's `>` (UTF-16) open in **Workflow
   status** and in Text & data's diff.
 - **Workflow status** says what is wrong with a file it can't use:

@@ -240,12 +240,12 @@
   </div>
 
   <div class="pane">
-    <div class="head row" class:tree={!!run}>
-      <span>Step</span>{#if run}<span>Phase</span>{/if}
-      <span class="ticks">{#each ticks as k, j (j)}<span>{k}</span>{/each}</span>
-      <span>Took</span>{#if run}<span>Exit</span>{/if}<span>Entries</span><span>Errors</span><span></span>
-    </div>
     <div class="list">
+      <div class="head row" class:tree={!!run}>
+        <span>Step</span>{#if run}<span>Phase</span>{/if}
+        <span class="ticks">{#each ticks as k, j (j)}<span>{k}</span>{/each}</span>
+        <span>Took</span>{#if run}<span>Exit</span>{/if}<span>Entries</span><span>Errors</span><span></span>
+      </div>
       {#each tree as { n, depth, step, kids, open } (n.id)}
         {@const b = bar(n.startedAt, n.finishedAt)}
         {@const Icon = nodeIcon(n)}
@@ -414,9 +414,12 @@
     min-height: 0;
     overflow: auto;
   }
+  /* Every row is a grid of its own, so each column has a set width: one
+     sized by what is in it would put the rows out of line. */
   .row {
+    --tail: 80px 70px 96px 76px;
     display: grid;
-    grid-template-columns: minmax(160px, 260px) minmax(120px, 1fr) 64px 70px minmax(60px, auto) auto;
+    grid-template-columns: minmax(160px, 260px) minmax(120px, 1fr) var(--tail);
     gap: var(--s-3);
     align-items: center;
     min-height: calc(var(--control-h) + var(--s-2));
@@ -425,9 +428,14 @@
     border-bottom: 1px solid var(--border);
   }
   .row.tree {
-    grid-template-columns: minmax(160px, 260px) 96px minmax(120px, 1fr) 64px 40px 70px minmax(60px, auto) auto;
+    grid-template-columns: minmax(160px, 260px) 96px minmax(120px, 1fr) 80px 40px 70px 96px 76px;
   }
+  /* In the list, so a scroll bar narrows it with the rows. */
   .head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--bg-2);
     min-height: 0;
     padding-block: var(--s-2);
     font-size: var(--fs-xs);
@@ -486,8 +494,13 @@
   .failed .label {
     color: var(--err);
   }
+  /* Its name comes first when there isn't room for both. */
   .type {
-    flex: none;
+    flex: 0 1000 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: var(--fs-xs);
     color: var(--fg-2);
   }

@@ -1,0 +1,227 @@
+// What a replay shows of a run at a moment, in words and in bars. Pure,
+// like state.ts, so the wording of what is known, and of what is only
+// about right, can be tested.
+
+import type { Now, State } from './state.ts'
+import type { ReplayRun, ReplayStep, ReplayTry } from './run.ts'
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/** A moment in the run: 3:42, or 1:03:42 past an hour. */
+export function clock(s: number): string {
+  s = Math.max(0, Math.floor(s + 0.0005))
+  const h = Math.floor(s / 3600)
+  return h ? `${h}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}` : `${Math.floor(s / 60)}:${pad(s % 60)}`
+}
+
+/** A length of time: 8 s, 3 min 20 s, 2 h 5 min. */
+export function words(s: number): string {
+  s = Math.max(0, Math.round(s))
+  if (s < 60) return `${s} s`
+  if (s < 3600) return `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}`
+  return `${Math.floor(s / 3600)} h${Math.floor(s / 60) % 60 ? ` ${Math.floor(s / 60) % 60} min` : ''}`
+}
+
+/** Each state's word; its icon is in states.ts. */
+export const stateName: Record<State, string> = {
+  idle: 'Not started',
+  wait: 'Waiting',
+  run: 'Running',
+  retry: 'Retrying',
+  hold: 'Suspended',
+  ok: 'Succeeded',
+  fail: 'Failed',
+  error: 'Error',
+  skip: 'Skipped',
+  omit: 'Omitted',
+  logging: 'Logging',
+  logged: 'In the log',
+  logerr: 'Errors in log',
+}
+
+/** A step's state in a few words: "Retry 2 of 2, 0:24 so far". */
+export function stateText(s: ReplayStep, now: Now): string {
+  if (now.total !== undefined) {
+    if (now.state === 'idle') return stateName.idle
+    return `${stateName[now.state]}, ${now.done} of ${now.total} done${now.failed ? `, ${now.failed} failed` : ''}`
+  }
+  const n = s.tries.length
+  const took = now.took === undefined ? '' : clock(now.took)
+  switch (now.state) {
+    case 'retry':
+      return now.between ? 'Retrying soon' : `Retry ${(now.try ?? 0) + 1} of ${n}, ${took} so far`
+    case 'wait':
+      return `Waiting, about ${took}`
+    case 'run':
+    case 'hold':
+    case 'logging':
+      return `${stateName[now.state]}, ${took} so far`
+    case 'ok':
+      return s.cached ? 'Succeeded, from the cache' : n > 1 ? `Succeeded on try ${n}` : `Succeeded after ${took}`
+    case 'fail':
+    case 'error':
+      return `${stateName[now.state]} after ${took}${n > 1 ? `, try ${n}` : ''}`
+  }
+  return stateName[now.state]
+}
+
+export const label = (s: ReplayStep) => s.name + (s.kind === 'loop' ? ` ×${s.kids.length}` : s.kids.length ? ` (${s.kids.length})` : '')
+
+/** The steps in view, each under its open parents. */
+export function rowsOf(run: ReplayRun, open: (s: ReplayStep) => boolean): { step: ReplayStep; depth: number }[] {
+  const out: { step: ReplayStep; depth: number }[] = []
+  const at = new Map<string, number>() // an open parent's depth; a hidden one isn't there
+  for (const step of run.steps) {
+    const up = step.parent ? at.get(step.parent) : -1
+    if (up === undefined) continue
+    out.push({ step, depth: up + 1 })
+    if (step.kids.length && open(step)) at.set(step.id, up + 1)
+  }
+  return out
+}
+
+/** The groups and loops a step is in, the innermost first. */
+export function parentsOf(run: ReplayRun, id: string): string[] {
+  const by = new Map(run.steps.map((s) => [s.id, s]))
+  const out: string[] = []
+  for (let p = by.get(id)?.parent; p && !out.includes(p); p = by.get(p)?.parent) out.push(p)
+  return out
+}
+
+/** The step to show when none is picked: of those going on, the one that
+ *  started last; else the last that started. Groups only when nothing
+ *  else has. */
+export function followed(run: ReplayRun, states: Map<string, Now>, t: number): ReplayStep | undefined {
+  let best: ReplayStep | undefined
+  let rank = -1
+  for (const s of run.steps) {
+    if (s.kids.length || s.start === undefined || s.start > t) continue
+    const going = /^(wait|run|retry|hold|logging)$/.test(states.get(s.id)!.state) ? 1 : 0
+    if (going > rank || (going === rank && s.start > best!.start!)) {
+      best = s
+      rank = going
+    }
+  }
+  return best ?? run.steps.find((s) => !s.kids.length) ?? run.steps[0]
+}
+
+/** A piece of a step's row: what it did from one second to another. */
+export interface Bar {
+  kind: 'wait' | 'run' | 'ok' | 'fail' | 'error' | 'retry' | 'hold' | 'est' | 'next'
+  from: number
+  to: number
+  text?: string
+  title: string
+  /** It was still going when the status was saved: no known end. */
+  open?: boolean
+}
+
+/** A step's tries, or the one it had without a pod. */
+function pieces(s: ReplayStep): ReplayTry[] {
+  if (s.tries.length || s.start === undefined) return s.tries
+  return [{ start: s.start, end: s.end, ok: s.end === undefined ? undefined : !/^(Failed|Error)$/.test(s.phase), phase: s.phase, sources: [], errors: 0 }]
+}
+
+/** A step's row at second t: what has happened solid, the rest to come. */
+export function barsOf(run: ReplayRun, s: ReplayStep, now: Now, t: number): Bar[] {
+  const out: Bar[] = []
+  const put = (b: Bar) => {
+    if (b.to > b.from || (b.kind !== 'next' && b.to === b.from)) out.push(b)
+  }
+  const next = (from: number, to: number) => put({ kind: 'next', from: Math.max(from, t), to, title: 'Still to come' })
+  if (s.kids.length) {
+    if (s.start === undefined) return out
+    const end = s.end ?? run.end
+    const text = now.state === 'idle' ? '' : `${now.done} of ${now.total}`
+    const kind = run.estimated ? 'est' : now.state === 'ok' || now.state === 'fail' || now.state === 'error' ? now.state : 'run'
+    if (t >= s.start) put({ kind, from: s.start, to: Math.min(end, t), text, title: `${label(s)}: ${stateText(s, now)}`, open: s.end === undefined && t >= end })
+    next(s.start, end)
+    return out
+  }
+  const all = pieces(s)
+  all.forEach((x, i) => {
+    const text = all.length > 1 ? String(i + 1) : ''
+    const end = x.end ?? run.end
+    const over = x.end !== undefined && t >= x.end
+    const began = x.first ?? x.start
+    if (t >= x.start) {
+      if (run.estimated) put({ kind: 'est', from: x.start, to: Math.min(end, t), text, title: `First entry at ${clock(x.start)}, last at ${clock(end)}` })
+      else if (s.kind === 'suspend') put({ kind: 'hold', from: x.start, to: Math.min(end, t), text: 'Suspended', title: `Suspended for ${words(Math.min(end, t) - x.start)}`, open: x.end === undefined })
+      else {
+        const pending = x.phase === 'Pending'
+        if (pending || began > x.start)
+          put({ kind: 'wait', from: x.start, to: Math.min(pending ? end : began, t), title: pending ? 'Waiting for its pod to start' : `Waited about ${words(began - x.start)}, to its first log entry` })
+        if (!pending && t >= began)
+          put({
+            kind: over ? (x.ok ? 'ok' : x.phase === 'Error' ? 'error' : 'fail') : i ? 'retry' : 'run',
+            from: began, to: Math.min(end, t), text, open: x.end === undefined,
+            title: `${text ? `Try ${text}: ` : ''}${over ? `${x.ok ? 'succeeded' : 'failed'} after ${words(end - x.start)}` : `${words(t - x.start)} so far`}`,
+          })
+      }
+    }
+    next(x.start, end)
+  })
+  return out
+}
+
+const steps = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14_400, 21_600, 43_200, 86_400]
+
+/** Times along the axis, on round numbers, about `room` px or more apart. */
+export function ticksOf(end: number, width: number, room = 76): number[] {
+  if (end <= 0 || width <= 0) return [0]
+  const every = steps.find((v) => (v / end) * width >= room) ?? Math.ceil(end / 86_400 / Math.max(1, width / room)) * 86_400
+  const out = []
+  // The last one keeps clear of the edge, where its label would be cut.
+  for (let k = 0; k <= end - (every * 0.3); k += every) out.push(k)
+  return out.length ? out : [0]
+}
+
+/** One log entry of a step, its time in seconds of the run. */
+export interface LogLine {
+  i: number // its place in the log
+  at: number
+  level: string
+  text: string
+}
+
+/** What one try logged: its last entries when there are very many. */
+export interface TryLog {
+  lines: LogLine[]
+  total: number
+}
+
+/** A row of the step's log: a try's heading, Argo's message under it,
+ *  entries left out, or an entry. */
+export type LogRow =
+  | { kind: 'try' | 'message'; at: number; try: number }
+  | { kind: 'cut'; at: number; n: number; try: number }
+  | { kind: 'line'; at: number; line: LogLine }
+
+/** Entries as they were logged, in the run's seconds. Argo's times are
+ *  whole seconds and the log's are finer: one just outside its pod's life
+ *  belongs at its edge, or a failure's own error would come after it. */
+export function toLines(rows: { i: number; time?: string; level?: string; message: string; error?: string }[], t: ReplayTry, run: ReplayRun): LogLine[] {
+  let last = t.start
+  return rows.map((r) => {
+    const ms = r.time ? Date.parse(r.time) : NaN
+    if (Number.isFinite(ms)) last = Math.min(Math.max((ms - run.origin) / 1000, t.start), t.end ?? run.end)
+    return { i: r.i, at: last, level: r.level ?? '', text: (r.message || r.error || '').split('\n')[0] }
+  })
+}
+
+/** The whole log of a step, in order; what is at or before the playhead
+ *  is shown. */
+export function logRows(s: ReplayStep, logs: TryLog[]): LogRow[] {
+  const many = s.tries.length > 1
+  return s.tries.flatMap((t, k): LogRow[] => {
+    const log = logs[k] ?? { lines: [], total: 0 }
+    const out: LogRow[] = []
+    if (many) {
+      out.push({ kind: 'try', at: t.start, try: k })
+      if (t.message && t.end !== undefined && !t.ok) out.push({ kind: 'message', at: t.end, try: k })
+    }
+    if (log.total > log.lines.length) out.push({ kind: 'cut', at: t.start, n: log.total - log.lines.length, try: k })
+    for (const line of log.lines) out.push({ kind: 'line', at: line.at, line })
+    return out
+  })
+}

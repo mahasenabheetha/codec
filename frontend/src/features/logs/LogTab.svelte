@@ -8,6 +8,7 @@
   import Eraser from '@lucide/svelte/icons/eraser'
   import FileText from '@lucide/svelte/icons/file-text'
   import PinIcon from '@lucide/svelte/icons/pin'
+  import History from '@lucide/svelte/icons/history'
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal'
   import Tag from '@lucide/svelte/icons/tag'
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert'
@@ -45,6 +46,7 @@
   import HighlightRules from './HighlightRules.svelte'
   import LogOverview from './LogOverview.svelte'
   import LogPins, { copyPins } from './LogPins.svelte'
+  import LogReplay from './LogReplay.svelte'
   import LogSteps from './LogSteps.svelte'
   import StatusPicker from './StatusPicker.svelte'
   import { maskSecrets } from './mask'
@@ -66,7 +68,7 @@
 
   let queryField = $state<HTMLInputElement>()
   let list = $state<LogList>()
-  let tab = $state<'entries' | 'steps' | 'errors' | 'fields' | 'pins' | 'compare'>('entries')
+  let tab = $state<'entries' | 'steps' | 'replay' | 'errors' | 'fields' | 'pins' | 'compare'>('entries')
   let columnFilter = $state('')
 
   // The whole log's histogram, kept from before a time range was
@@ -100,6 +102,7 @@
   }
   $effect(() => {
     if (tab === 'compare' && !viewer.compare) tab = 'entries'
+    if (tab === 'replay' && !viewer.status) tab = s?.steps?.length ? 'steps' : 'entries'
   })
   // Live follow: once a second, ask whether the followed folder files
   // changed (size or time, at any size, so a log past what the Explorer
@@ -330,11 +333,14 @@
       { id: 'logs.view.prevError', title: 'Log viewer: Previous error', group: 'Log viewer', shortcut: 'Shift+E', run: () => nextError(-1) },
       { id: 'logs.view.summary', title: 'Log viewer: Copy the summary', group: 'Log viewer', shortcut: 'Alt+C', run: () => copySummary() },
       { id: 'logs.view.unpin', title: 'Log viewer: Unpin all', group: 'Log viewer', run: () => viewer.clearPins() },
-      ...(['entries', 'steps', 'errors', 'fields', 'pins'] as const).map((t) => ({
+      ...(['entries', 'steps', 'replay', 'errors', 'fields', 'pins'] as const).map((t) => ({
         id: 'logs.view.tab.' + t,
         title: 'Log viewer: Show ' + t[0].toUpperCase() + t.slice(1),
         group: 'Log viewer',
-        run: () => (tab = t),
+        run: () => {
+          if (t === 'replay' && !viewer.status) toast('Add the run\'s status first: Workflow status…')
+          else tab = t
+        },
       })),
     ],
   )
@@ -633,6 +639,7 @@
         options={[
           { value: 'entries', label: 'Entries', icon: List, count: viewer.total },
           ...(s.steps?.length || viewer.status ? [{ value: 'steps' as const, label: 'Steps', icon: Workflow, count: viewer.status ? viewer.status.run.flow.count.steps : s.steps!.length }] : []),
+          ...(viewer.status ? [{ value: 'replay' as const, label: 'Replay', icon: History }] : []),
           { value: 'errors', label: 'Errors', icon: CircleX, count: s.groups },
           { value: 'fields', label: 'Fields', icon: Tag },
           { value: 'pins', label: 'Pins', icon: PinIcon, count: viewer.pins.length },
@@ -649,6 +656,8 @@
     <div class="main">
       {#if tab === 'steps'}
         <LogSteps onjump={jump} onshow={() => (tab = 'entries')} />
+      {:else if tab === 'replay' && viewer.status}
+        <LogReplay {active} onshow={() => (tab = 'entries')} />
       {:else if tab === 'errors'}
         <LogGroups onjump={jump} onshow={() => (tab = 'entries')} />
       {:else if tab === 'fields'}

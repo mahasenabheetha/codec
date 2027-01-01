@@ -1,0 +1,238 @@
+<script lang="ts">
+  import { untrack } from 'svelte'
+  import CircleX from '@lucide/svelte/icons/circle-x'
+  import Keyboard from '@lucide/svelte/icons/keyboard'
+  import Pause from '@lucide/svelte/icons/pause'
+  import Play from '@lucide/svelte/icons/play'
+  import StepBack from '@lucide/svelte/icons/step-back'
+  import StepForward from '@lucide/svelte/icons/step-forward'
+  import Zap from '@lucide/svelte/icons/zap'
+  import Button from '../../lib/components/Button.svelte'
+  import IconButton from '../../lib/components/IconButton.svelte'
+  import Select from '../../lib/components/Select.svelte'
+  import SplitPane from '../../lib/components/SplitPane.svelte'
+  import { layout } from '../../lib/stores/layout.svelte'
+  import { shortcut, type ShortcutOptions } from '../../lib/stores/shortcuts.svelte'
+  import { maxZoom, speed, speeds, type Player } from './player.svelte'
+  import type { ReplayRun, ReplayTry } from './run'
+  import { advance, nextEvent, nextFailure, previousEvent, statesAt, timeline } from './state'
+  import { stateLook } from './states'
+  import StepPanel from './StepPanel.svelte'
+  import Timeline from './Timeline.svelte'
+  import { clock, followed, parentsOf, type TryLog } from './view'
+
+  // An Argo run played back: the controls, every step on a timeline, and
+  // the step picked (or running) with its log, all at the playhead. It
+  // knows nothing of where the run and its log come from.
+  interface Props {
+    run: ReplayRun
+    player: Player
+    active: boolean
+    read: (t: ReplayTry) => Promise<TryLog>
+    onshow: (sources: string[]) => void
+  }
+
+  let { run, player, active, read, onshow }: Props = $props()
+
+  const tl = $derived(timeline(run))
+  const states = $derived(statesAt(run, player.t))
+  const step = $derived((player.picked !== null && run.steps.find((s) => s.id === player.picked)) || followed(run, states, player.t))
+  const failure = $derived(nextFailure(tl, player.t, player.failure))
+  const atEnd = $derived(player.t >= run.end)
+
+  function seek(t: number) {
+    player.playing = false
+    player.t = Math.max(0, Math.min(run.end, t))
+  }
+  function toggle() {
+    if (!player.playing && atEnd) player.t = 0
+    player.playing = !player.playing
+  }
+  function toFailure() {
+    const f = failure
+    if (!f) return
+    seek(f.time)
+    player.failure = f
+    player.open(parentsOf(run, f.step))
+    player.picked = f.step
+  }
+  const zoom = (z: number) => (player.zoom = Math.max(1, Math.min(maxZoom, z)))
+  function back() {
+    if (player.big) player.big = false
+    else player.picked = run.steps.find((s) => s.id === player.picked)?.parent || null
+  }
+
+  // A frame at a time while playing. A long frame (the window was away)
+  // counts as a tenth of a second, so nothing is missed.
+  $effect(() => {
+    if (!player.playing || !active) return
+    let last = performance.now()
+    let id = requestAnimationFrame(function frame(now) {
+      const t = advance(tl, player.t, Math.min(0.1, Math.max(0, now - last) / 1000), speed.value, player.quiet)
+      last = now
+      player.t = t
+      if (t >= run.end) player.playing = false
+      else id = requestAnimationFrame(frame)
+    })
+    return () => cancelAnimationFrame(id)
+  })
+  // Leaving the tab pauses it.
+  $effect(() => () => untrack(() => (player.playing = false)))
+
+  // The scrubber is a field, but not one that is typed in.
+  const typing = (e: KeyboardEvent) => {
+    const el = e.target as HTMLElement
+    return !!el.closest?.('textarea, select, [contenteditable="true"], .cm-editor, input:not([type="range"])')
+  }
+  const onButton = (e: KeyboardEvent) => !!(e.target as HTMLElement).closest?.('button, a, [role="button"]')
+  $effect(() => {
+    const opts: ShortcutOptions = { when: () => active, inInputs: true, skip: typing }
+    const offs = [
+      shortcut('Space', toggle, { ...opts, skip: (e) => typing(e) || onButton(e) }),
+      shortcut('Shift+ArrowLeft', () => seek(previousEvent(tl, player.t)), opts),
+      shortcut('Shift+ArrowRight', () => seek(nextEvent(tl, player.t)), opts),
+      shortcut('N', toFailure, opts),
+      shortcut('F', () => (player.picked = null), opts),
+      shortcut('L', () => (player.big = !player.big), opts),
+      shortcut('Q', () => (player.quiet = !player.quiet), opts),
+      shortcut('+', () => zoom(player.zoom * 2), opts),
+      shortcut('=', () => zoom(player.zoom * 2), opts), // the same key without Shift
+      shortcut('-', () => zoom(player.zoom / 2), opts),
+      shortcut('0', () => zoom(1), opts),
+      shortcut('Escape', back, { ...opts, when: () => active && (player.big || player.picked !== null) }),
+    ]
+    return () => offs.forEach((off) => off())
+  })
+
+  const result = $derived(
+    run.estimated
+      ? { state: 'logged' as const, text: 'Estimated' }
+      : run.live
+        ? { state: 'run' as const, text: 'Running' }
+        : run.phase === 'Succeeded'
+          ? { state: 'ok' as const, text: 'Succeeded' }
+          : { state: run.phase === 'Error' ? ('error' as const) : ('fail' as const), text: run.phase || 'Failed' },
+  )
+  const look = $derived(stateLook[result.state])
+</script>
+
+{#snippet lanes(only: boolean)}
+  <Timeline {run} {player} {tl} {states} shown={step?.id} {only} onseek={seek} />
+{/snippet}
+{#snippet panel()}
+  {#if step}<StepPanel {run} {player} {step} {states} {read} {onshow} />{/if}
+{/snippet}
+
+<section class="replay" aria-label="Replay of {run.name}">
+  <div class="bar">
+    <IconButton box icon={StepBack} label="Previous event" shortcut="Shift+ArrowLeft" disabled={player.t <= 0} onclick={() => seek(previousEvent(tl, player.t))} />
+    <span class="play">
+      <Button variant="primary" icon={player.playing ? Pause : Play} title="{player.playing ? 'Pause' : 'Play'} (Space)" onclick={toggle}>{player.playing ? 'Pause' : atEnd ? 'Replay' : 'Play'}</Button>
+    </span>
+    <IconButton box icon={StepForward} label="Next event" shortcut="Shift+ArrowRight" disabled={atEnd} onclick={() => seek(nextEvent(tl, player.t))} />
+    <span class="clock">{clock(player.t)}</span>
+    <span class="muted">of {clock(run.end)}</span>
+    <span class="rule" aria-hidden="true"></span>
+    <span class="name" title={run.name}>{run.name}</span>
+    <span class="state" style:--st={look.colour} title={run.message}><look.icon size={12} />{result.text}</span>
+    <span class="spacer"></span>
+    <span class="muted">Speed</span>
+    <Select label="Speed" items={speeds.map((v) => ({ value: String(v), label: `${v}×` }))} value={String(speed.value)} onchange={(v) => (speed.value = Number(v))} />
+    <IconButton
+      box
+      icon={Zap}
+      active={player.quiet}
+      aria-pressed={player.quiet}
+      label="Skip quiet time: hurry past long stretches where nothing starts or ends"
+      shortcut="Q"
+      onclick={() => (player.quiet = !player.quiet)}
+    />
+    <Button icon={CircleX} title={tl.failures.length ? 'Go to the next failure, failed tries too (N)' : 'Nothing failed'} disabled={!failure} onclick={toFailure}>Next failure</Button>
+    <IconButton box icon={Keyboard} label="Keyboard shortcuts" shortcut="?" onclick={() => (layout.shortcutsOpen = true)} />
+  </div>
+  <div class="body">
+    {#if player.big}
+      {@render lanes(true)}
+      {@render panel()}
+    {:else}
+      <SplitPane id="replay" initial={0.66} initialStacked={0.5} min={280} stackBelow={820} flush>
+        {#snippet first()}{@render lanes(false)}{/snippet}
+        {#snippet second()}{@render panel()}{/snippet}
+      </SplitPane>
+    {/if}
+  </div>
+</section>
+
+<style>
+  .replay {
+    --replay-hold: var(--hue-violet);
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--tool-accent);
+    border-radius: var(--r-lg);
+    overflow: hidden;
+  }
+  .bar {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-2);
+    padding: var(--s-2) var(--s-3);
+    font-size: var(--fs-sm);
+    border-bottom: 1px solid var(--border);
+  }
+  /* As wide as its longest word, so nothing beside it moves. */
+  .play > :global(.btn) {
+    min-width: 92px;
+  }
+  .clock {
+    min-width: 2.6em;
+    margin-left: var(--s-1);
+    text-align: right;
+    font-size: var(--fs-xl);
+    font-weight: var(--fw-semibold);
+    font-variant-numeric: tabular-nums;
+  }
+  .muted {
+    white-space: nowrap;
+    color: var(--fg-1);
+  }
+  .rule {
+    width: 1px;
+    height: 22px;
+    margin: 0 var(--s-1);
+    background: var(--border);
+  }
+  .name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+  }
+  .state {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-1);
+    height: 20px;
+    padding: 0 var(--s-2);
+    font-weight: var(--fw-semibold);
+    color: var(--st);
+    background: color-mix(in srgb, var(--st) var(--soft), transparent);
+    border-radius: var(--r-sm);
+  }
+  .spacer {
+    flex: 1;
+  }
+  .body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+</style>

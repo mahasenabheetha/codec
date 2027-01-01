@@ -18,7 +18,7 @@ export interface ReplayTry {
   phase: string
   exitCode?: string
   message?: string
-  source?: string // what the log calls its pod, to show its entries
+  sources: string[] // what the log calls its pod, one per container
   errors: number // error entries it logged
 }
 
@@ -97,12 +97,13 @@ export function fromStatus(run: ArgoRun, log: LogStep[] = []): ReplayRun {
       const first = entries.length ? Math.min(Math.max(Math.min(...entries), start), stop ?? Infinity) : undefined
       return {
         start, first, end: stop, ok: stop === undefined ? undefined : t.phase === 'Succeeded', phase: t.phase ?? '',
-        exitCode: t.exitCode, message: t.message, source: mine[0]?.name, errors: mine.reduce((n, p) => n + p.errors, 0),
+        exitCode: t.exitCode, message: t.message, sources: mine.map((p) => p.name), errors: mine.reduce((n, p) => n + p.errors, 0),
       }
     })
     const ran = s.phase !== 'Skipped' && s.phase !== 'Omitted'
     return {
-      id: s.id, name: s.name, parent: s.parent ?? '', kind: s.kind, hook: s.hook, template: s.template, phase: s.phase ?? '', message: s.message, cached: s.cached, daemon: s.daemon, critical: s.critical,
+      // The exit handler's name starts with the run's: shop-x7k2p.onExit.
+      id: s.id, name: s.hook && s.name.startsWith(run.name + '.') ? s.name.slice(run.name.length + 1) : s.name, parent: s.parent ?? '', kind: s.kind, hook: s.hook, template: s.template, phase: s.phase ?? '', message: s.message, cached: s.cached, daemon: s.daemon, critical: s.critical,
       passed: ran ? undefined : (at(s.startedAt) ?? at(s.finishedAt) ?? end),
       start: ran ? at(s.startedAt) : undefined, end: ran ? at(s.finishedAt) : undefined, kids: [], tries,
     }
@@ -126,7 +127,7 @@ export function fromLog(log: LogStep[], name = ''): ReplayRun | null {
   for (const s of timed) {
     const pods = (s.podStats ?? []).filter((p) => p.from && p.to).sort((a, b) => ms(a.from) - ms(b.from))
     const tries = (pods.length ? pods : [{ ...s, name: '' }]).map((p): ReplayTry => ({
-      start: at(p.from), first: at(p.from), end: at(p.to), phase: '', source: p.name || undefined, errors: p.errors,
+      start: at(p.from), first: at(p.from), end: at(p.to), phase: '', sources: p.name ? [p.name] : [], errors: p.errors,
     }))
     const step = { id: s.name, name: s.name, parent: '', phase: '', start: at(s.from), end: at(s.to), kids: [] }
     // Pods one after another read as one step that ran again; pods side by

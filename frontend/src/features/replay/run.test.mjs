@@ -46,7 +46,7 @@ test('the first log entry says about how long a pod waited', () => {
   assert.equal(by.b1.tries[0].first, undefined) // it never logged: not known
   assert.deepEqual(by.d.tries.map((t) => t.first), [24, 36]) // any of its containers
   assert.deepEqual(by.d.tries.map((t) => t.errors), [1, 0])
-  assert.equal(by.d.tries[0].source, 'pod/shop-deploy-3/main')
+  assert.deepEqual(by.d.tries[0].sources, ['pod/shop-deploy-3/main', 'pod/shop-deploy-3/wait'])
 })
 
 test('without the log nothing is said about waiting', () => {
