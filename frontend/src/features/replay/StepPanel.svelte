@@ -8,25 +8,29 @@
   import type { Now } from './state'
   import { stateLook } from './states'
   import StepLog from './StepLog.svelte'
+  import Activity from '@lucide/svelte/icons/activity'
   import { clock, label, stateName, words, type TryLog } from './view'
 
   // One step at the playhead: how it is doing, why it failed and what it
-  // had logged; or a group's steps, those that failed first.
+  // had logged; or a group's steps, those that failed first; or the
+  // critical path, in the order it ran.
   interface Props {
     run: ReplayRun
     player: Player
     step: ReplayStep
+    /** The critical path's steps, shown instead of the step. */
+    path?: ReplayStep[]
     states: Map<string, Now>
     read: (t: ReplayTry) => Promise<TryLog>
     onshow: (sources: string[]) => void
   }
 
-  let { run, player, step, states, read, onshow }: Props = $props()
+  let { run, player, step, path, states, read, onshow }: Props = $props()
 
   const t = $derived(player.t)
   const now = $derived(states.get(step.id)!)
   const look = $derived(stateLook[now.state])
-  const up = $derived(step.parent ? run.steps.find((s) => s.id === step.parent) : undefined)
+  const up = $derived(step.parent && !path ? run.steps.find((s) => s.id === step.parent) : undefined)
 
   interface Fact {
     k: string
@@ -37,6 +41,12 @@
   const facts = $derived.by((): Fact[] => {
     const out: Fact[] = []
     const add = (k: string, v: string, title?: string) => out.push({ k, v, title })
+    if (path) {
+      const longest = path.reduce((a, s) => (length(s) > length(a) ? s : a))
+      add(run.live ? 'So far' : 'Run took', words(run.end))
+      add('Longest', `${longest.name}, ${words(length(longest))}`)
+      return out
+    }
     const message = (v?: string) => v && out.push({ k: 'Message', v, title: v, copy: true })
     if (step.passed !== undefined) {
       add('Started', 'Never')
@@ -73,25 +83,35 @@
     return out
   })
 
+  const length = (s: ReplayStep) => (s.end ?? run.end) - (s.start ?? run.end)
+  const share = (s: ReplayStep) => `${Math.round(run.end ? (length(s) / run.end) * 100 : 0)}% of the run`
+
   // A group's steps: what went wrong, then what is on, then the longest.
   const rank = { fail: 0, error: 0, logerr: 0, retry: 1, run: 2, hold: 2, logging: 2, wait: 3, ok: 4, logged: 4, skip: 5, omit: 5, idle: 6 }
-  const kids = $derived.by(() => {
+  const items = $derived.by(() => {
+    if (path) return path.map((s) => ({ s, now: states.get(s.id)!, word: share(s), took: clock(length(s)) }))
     if (!step.kids.length) return []
     const inside = new Set(step.kids)
     return run.steps
       .filter((s) => inside.has(s.id))
       .map((s) => ({ s, now: states.get(s.id)! }))
       .sort((a, b) => rank[a.now.state] - rank[b.now.state] || (b.now.took ?? 0) - (a.now.took ?? 0))
+      .map(({ s, now }) => ({ s, now, word: stateName[now.state], took: now.took === undefined ? '' : clock(now.took) }))
   })
 </script>
 
-<section class="panel" class:big={player.big} aria-label={step.name}>
+<section class="panel" class:big={player.big} aria-label={path ? 'Critical path' : step.name}>
   <div class="top">
     {#if up}<IconButton size="sm" icon={ChevronLeft} label="Back to {up.name}" onclick={() => (player.picked = up.id)} />{/if}
-    <span class="state" style:--st={look.colour}><look.icon size={12} />{stateName[now.state]}</span>
-    <h2 title={step.name}>{label(step)}</h2>
+    {#if path}
+      <span class="state" style:--st="var(--fg-1)"><Activity size={12} />Whole run</span>
+      <h2>Critical path</h2>
+    {:else}
+      <span class="state" style:--st={look.colour}><look.icon size={12} />{stateName[now.state]}</span>
+      <h2 title={step.name}>{label(step)}</h2>
+    {/if}
     <span class="spacer"></span>
-    <button type="button" class="follow" aria-pressed={player.picked === null} title="Show the step that is running now (F)" onclick={() => (player.picked = null)}>Follow</button>
+    <button type="button" class="follow" aria-pressed={player.picked === null && !path} title="Show the step that is running now (F)" onclick={() => player.follow()}>Follow</button>
   </div>
   <div class="mid">
     <dl>
@@ -103,13 +123,14 @@
         </dd>
       {/each}
     </dl>
-    {#if step.kids.length}
-      <ul aria-label="Steps of {step.name}">
-        {#each kids as { s, now } (s.id)}
+    {#if path || step.kids.length}
+      {#if path}<p>The steps that set how long the run took, in order</p>{/if}
+      <ul aria-label={path ? 'Critical path' : `Steps of ${step.name}`}>
+        {#each items as { s, now, word, took } (s.id)}
           {@const l = stateLook[now.state]}
           <li>
-            <button type="button" style:--st={l.colour} onclick={() => (player.picked = s.id)}>
-              <l.icon size={13} /><span class="name">{label(s)}</span><span class="word">{stateName[now.state]}</span><span class="took">{now.took === undefined ? '' : clock(now.took)}</span>
+            <button type="button" style:--st={l.colour} title="{label(s)}: {stateName[now.state]}" onpointerenter={() => (player.hovered = s.id)} onpointerleave={() => (player.hovered = null)} onclick={() => (player.picked = s.id)}>
+              <l.icon size={13} /><span class="name">{label(s)}</span><span class="word">{word}</span><span class="took">{took}</span>
             </button>
           </li>
         {/each}
@@ -232,6 +253,13 @@
   .mono {
     font-family: var(--font-mono);
     white-space: nowrap;
+  }
+  p {
+    flex: none;
+    margin: 0;
+    padding: var(--s-2) var(--s-3) 0;
+    font-size: var(--fs-sm);
+    color: var(--fg-1);
   }
   ul {
     flex: 1;

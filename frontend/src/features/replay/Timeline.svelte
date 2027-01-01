@@ -21,11 +21,12 @@
     tl: Timeline
     states: Map<string, Now>
     shown?: string // the step in the panel
+    critical?: Set<string> // the others go quiet
     only?: boolean // just that step's row (the log is enlarged)
     onseek: (t: number) => void
   }
 
-  let { run, player, tl, states, shown, only = false, onseek }: Props = $props()
+  let { run, player, tl, states, shown, critical, only = false, onseek }: Props = $props()
 
   let box = $state<HTMLDivElement>()
   let laneWidth = $state(0)
@@ -138,7 +139,7 @@
       {@const now = states.get(s.id)!}
       {@const look = stateLook[now.state]}
       {@const text = stateText(s, now)}
-      <div class="row" class:sel={player.picked === s.id} class:shown={shown === s.id} data-step={s.id} style:--st={look.colour}>
+      <div class="row" class:sel={player.picked === s.id} class:shown={shown === s.id} class:hov={player.hovered === s.id} class:off={critical && !critical.has(s.id)} data-step={s.id} style:--st={look.colour} role="presentation" onpointerenter={() => (player.hovered = s.id)} onpointerleave={() => (player.hovered = null)}>
         <div class="name" style:padding-left="{6 + depth * 16}px">
           {#if s.kids.length && !only}
             {@const open = player.isOpen(s)}
@@ -259,9 +260,13 @@
   }
   .row.shown,
   .row.shown .name,
-  .row:hover,
-  .row:hover .name {
+  .row.hov,
+  .row.hov .name {
     background: var(--bg-3);
+  }
+  /* Off the critical path all goes quiet but a failure. */
+  .row.off .bar:not(.fail):not(.error) {
+    opacity: 0.35;
   }
   .row.sel,
   .row.sel .name {

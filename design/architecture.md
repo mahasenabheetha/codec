@@ -233,7 +233,10 @@ Files over 8 MB are not listed or read.
   inside groups and loops with their tries, and which sibling waited for
   which, the critical path and the step count); nothing is kept. A replay's
   state at any second is a pure function of it (`replay/state.ts`), and so
-  is all that `features/replay` draws; where the run and its log come from
+  is all that `features/replay` draws, its graph too: the shared `Graph`
+  lays out nodes, lanes and boxes once (`lib/utils/graphlayout.ts`, pure),
+  and what each node says comes apart from that (`now`), so nothing is
+  laid out again while playing; where the run and its log come from
   is the caller's part (`logs/LogReplay.svelte`).
   CI: `POST /ci/analyze` {path, params, overrides} → stages, jobs
   (steps, matrix, effective config with origins), edges, includes,

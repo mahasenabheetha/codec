@@ -22,6 +22,11 @@ export class Player {
   /** The log in place of the timeline. */
   big = $state(false)
   quiet = $state(true)
+  graph = $state(true)
+  /** The steps that set how long the run took, brought out. */
+  critical = $state(false)
+  /** The step under the pointer, in the graph or on the timeline. */
+  hovered = $state<string | null>(null)
   /** The failure last gone to, so the next one comes after it. */
   failure = $state.raw<Failure | undefined>(undefined)
 
@@ -32,6 +37,11 @@ export class Player {
   /** Groups start open; a loop's items, often many, start folded. */
   isOpen = (s: ReplayStep) => this.folds[s.id] ?? s.kind !== 'loop'
 
+  /** Back to the step that is running. */
+  follow() {
+    this.picked = null
+    this.critical = false
+  }
   open(ids: string[]) {
     this.folds = { ...this.folds, ...Object.fromEntries(ids.map((id) => [id, true])) }
   }

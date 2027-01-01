@@ -15,6 +15,11 @@ All notable changes to codec are documented here. The format follows
   timeline, with its wait for a pod, its tries and its failures; play it
   at 10 to 300 times the speed, drag to any moment, or jump to the next
   event or failure. The step's log beside it reads up to that moment.
+  - **The graph** above it shows the same moment: each step's state and
+    how far along it is, with an open group as a box round its steps.
+    Folding, selecting and pointing at a step work in both at once.
+  - **Critical path** brings out the steps that set how long the run
+    took, and lists each one's share of it.
 - The **Steps** tab says how many steps a run has: groups don't count,
   and a loop is one step, with its items counted apart.
 

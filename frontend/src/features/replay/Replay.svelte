@@ -1,11 +1,13 @@
 <script lang="ts">
   import { untrack } from 'svelte'
+  import Activity from '@lucide/svelte/icons/activity'
   import CircleX from '@lucide/svelte/icons/circle-x'
   import Keyboard from '@lucide/svelte/icons/keyboard'
   import Pause from '@lucide/svelte/icons/pause'
   import Play from '@lucide/svelte/icons/play'
   import StepBack from '@lucide/svelte/icons/step-back'
   import StepForward from '@lucide/svelte/icons/step-forward'
+  import Workflow from '@lucide/svelte/icons/workflow'
   import Zap from '@lucide/svelte/icons/zap'
   import Button from '../../lib/components/Button.svelte'
   import IconButton from '../../lib/components/IconButton.svelte'
@@ -13,17 +15,19 @@
   import SplitPane from '../../lib/components/SplitPane.svelte'
   import { layout } from '../../lib/stores/layout.svelte'
   import { shortcut, type ShortcutOptions } from '../../lib/stores/shortcuts.svelte'
+  import { criticalOf } from './graph'
   import { maxZoom, speed, speeds, type Player } from './player.svelte'
   import type { ReplayRun, ReplayTry } from './run'
   import { advance, nextEvent, nextFailure, previousEvent, statesAt, timeline } from './state'
   import { stateLook } from './states'
+  import RunGraph from './RunGraph.svelte'
   import StepPanel from './StepPanel.svelte'
   import Timeline from './Timeline.svelte'
   import { clock, followed, parentsOf, type TryLog } from './view'
 
-  // An Argo run played back: the controls, every step on a timeline, and
-  // the step picked (or running) with its log, all at the playhead. It
-  // knows nothing of where the run and its log come from.
+  // An Argo run played back: its steps as a graph, the controls, every
+  // step on a timeline, and the step picked (or running) with its log,
+  // all at the playhead. It knows nothing of where the run and its log come from.
   interface Props {
     run: ReplayRun
     player: Player
@@ -38,6 +42,12 @@
   const states = $derived(statesAt(run, player.t))
   const step = $derived((player.picked !== null && run.steps.find((s) => s.id === player.picked)) || followed(run, states, player.t))
   const failure = $derived(nextFailure(tl, player.t, player.failure))
+  const critical = $derived(criticalOf(run))
+  const hasPath = $derived(critical.steps.size > 0)
+  const onPath = $derived(player.critical && hasPath ? critical : null)
+  const path = $derived(onPath && player.picked === null && !player.big ? onPath.list : undefined)
+  // A log alone doesn't say what waited for what, so there is no graph.
+  const showGraph = $derived(player.graph && !player.big && !run.estimated)
   const atEnd = $derived(player.t >= run.end)
 
   function seek(t: number) {
@@ -59,7 +69,19 @@
   const zoom = (z: number) => (player.zoom = Math.max(1, Math.min(maxZoom, z)))
   function back() {
     if (player.big) player.big = false
+    else if (player.picked === null) player.critical = false
     else player.picked = run.steps.find((s) => s.id === player.picked)?.parent || null
+  }
+
+  function togglePath() {
+    if (!hasPath) return
+    player.critical = !player.critical
+    player.picked = null
+  }
+  function toggleGraph() {
+    if (run.estimated) return
+    player.graph = player.big || !player.graph
+    player.big = false
   }
 
   // A frame at a time while playing. A long frame (the window was away)
@@ -92,14 +114,16 @@
       shortcut('Shift+ArrowLeft', () => seek(previousEvent(tl, player.t)), opts),
       shortcut('Shift+ArrowRight', () => seek(nextEvent(tl, player.t)), opts),
       shortcut('N', toFailure, opts),
-      shortcut('F', () => (player.picked = null), opts),
+      shortcut('C', togglePath, opts),
+      shortcut('F', () => player.follow(), opts),
+      shortcut('G', toggleGraph, opts),
       shortcut('L', () => (player.big = !player.big), opts),
       shortcut('Q', () => (player.quiet = !player.quiet), opts),
       shortcut('+', () => zoom(player.zoom * 2), opts),
       shortcut('=', () => zoom(player.zoom * 2), opts), // the same key without Shift
       shortcut('-', () => zoom(player.zoom / 2), opts),
       shortcut('0', () => zoom(1), opts),
-      shortcut('Escape', back, { ...opts, when: () => active && (player.big || player.picked !== null) }),
+      shortcut('Escape', back, { ...opts, when: () => active && (player.big || player.picked !== null || player.critical) }),
     ]
     return () => offs.forEach((off) => off())
   })
@@ -117,13 +141,13 @@
 </script>
 
 {#snippet lanes(only: boolean)}
-  <Timeline {run} {player} {tl} {states} shown={step?.id} {only} onseek={seek} />
+  <Timeline {run} {player} {tl} {states} shown={path ? undefined : step?.id} critical={onPath?.steps} {only} onseek={seek} />
 {/snippet}
 {#snippet panel()}
-  {#if step}<StepPanel {run} {player} {step} {states} {read} {onshow} />{/if}
+  {#if step}<StepPanel {run} {player} {step} {path} {states} {read} {onshow} />{/if}
 {/snippet}
 
-<section class="replay" aria-label="Replay of {run.name}">
+{#snippet deck()}
   <div class="bar">
     <IconButton box icon={StepBack} label="Previous event" shortcut="Shift+ArrowLeft" disabled={player.t <= 0} onclick={() => seek(previousEvent(tl, player.t))} />
     <span class="play">
@@ -148,6 +172,12 @@
       onclick={() => (player.quiet = !player.quiet)}
     />
     <Button icon={CircleX} title={tl.failures.length ? 'Go to the next failure, failed tries too (N)' : 'Nothing failed'} disabled={!failure} onclick={toFailure}>Next failure</Button>
+    <span class="toggle" class:on={!!onPath}>
+      <Button icon={Activity} aria-pressed={!!onPath} title={hasPath ? 'Critical path: the steps that set how long the run took (C)' : 'The critical path is not known for this run'} disabled={!hasPath} onclick={togglePath}>Critical path</Button>
+    </span>
+    {#if !run.estimated}
+      <IconButton box icon={Workflow} active={showGraph} aria-pressed={showGraph} label={showGraph ? 'Hide the graph' : 'Show the graph'} shortcut="G" onclick={toggleGraph} />
+    {/if}
     <IconButton box icon={Keyboard} label="Keyboard shortcuts" shortcut="?" onclick={() => (layout.shortcutsOpen = true)} />
   </div>
   <div class="body">
@@ -161,6 +191,13 @@
       </SplitPane>
     {/if}
   </div>
+{/snippet}
+
+<section class="replay" aria-label="Replay of {run.name}">
+  <SplitPane id="replay-graph" initial={0.36} min={150} direction="column" flush alone={!showGraph}>
+    {#snippet first()}<RunGraph {run} {player} {states} shown={path ? undefined : step?.id} critical={onPath} />{/snippet}
+    {#snippet second()}{@render deck()}{/snippet}
+  </SplitPane>
 </section>
 
 <style>
@@ -189,6 +226,11 @@
   /* As wide as its longest word, so nothing beside it moves. */
   .play > :global(.btn) {
     min-width: 92px;
+  }
+  .toggle.on > :global(.btn) {
+    color: var(--tool-ink);
+    background: var(--tool-accent-soft);
+    border-color: var(--tool-line);
   }
   .clock {
     min-width: 2.6em;
