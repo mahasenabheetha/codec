@@ -21,10 +21,10 @@ import {
   type LogRow,
   type LogSource,
 } from '../../lib/api/logs'
-import type { ArgoRun } from '../../lib/api/argo'
+import { readArgoStatus, type ArgoRun } from '../../lib/api/argo'
 import { persisted } from '../../lib/stores/persist.svelte'
 import { toast, toasts } from '../../lib/stores/toast.svelte'
-import { WorkTabs } from '../shared/worktabs.svelte'
+import { freeNumber, WorkTabs } from '../shared/worktabs.svelte'
 
 export const PAGE = 200
 const BUCKETS = 120
@@ -44,6 +44,18 @@ export const prefs = {
   /** The row of options under the search box (around, output, times,
    *  lines), shown or put away; level and folds are in the search's row. */
   options: persisted<boolean>('logs.options', false),
+}
+
+/** What the file picker offers as logs. */
+export const logFiles = '.log,.txt,.json,.ndjson,.jsonl,.clef,.out,.gz,.zip,text/plain,application/json,application/gzip,application/zip'
+
+export type ViewerTab = 'entries' | 'steps' | 'replay' | 'errors' | 'fields' | 'pins' | 'compare'
+
+/** Why a run's status couldn't be read, and what to do about it. */
+export interface StatusProblem {
+  name: string // the file's, or '' for pasted text
+  title: string
+  detail: string
 }
 
 export type RepeatMode = 'off' | 'exact' | 'similar'
@@ -132,8 +144,76 @@ export class LogViewer {
   private refreshing = false
   private refreshAgain = false
 
-  /** An Argo run's status, opened or pasted beside its log; memory only. */
+  /** The view shown: kept here, as a run or its log can be opened first. */
+  tab = $state<ViewerTab>('entries')
+
+  /** An Argo run's status, opened or pasted beside its log or alone; memory only. */
   status = $state.raw<{ run: ArgoRun; name: string } | null>(null)
+  /** Replay is waiting for a status: its screen says how to get one. */
+  asking = $state(false)
+  reading = $state(false)
+  problem = $state.raw<StatusProblem | null>(null)
+  private statusCtrl: AbortController | null = null
+
+  /** Read a run's status (the output of `argo get -o yaml`). False when
+   *  it holds none: problem then says why. */
+  async readStatus(text: string, name = ''): Promise<boolean> {
+    this.statusCtrl?.abort()
+    this.problem = null
+    this.reading = false
+    if (!text.trim()) return false
+    const c = new AbortController()
+    this.statusCtrl = c
+    this.reading = true
+    try {
+      const run = await readArgoStatus(text, c.signal)
+      if (c.signal.aborted) return false
+      this.status = { run, name: name || 'pasted text' }
+      this.asking = false
+      return true
+    } catch (e) {
+      if (isAbort(e) || c.signal.aborted) return false
+      const body = e instanceof ApiError ? e.body : undefined
+      this.problem = {
+        name,
+        title: String(body?.title ?? "Couldn't read this"),
+        detail: String(body?.detail ?? (e instanceof Error ? e.message : e)),
+      }
+      return false
+    } finally {
+      if (this.statusCtrl === c) this.reading = false
+    }
+  }
+
+  /** Show the run that was given, or why it can't be. */
+  async replay(text: string, name = '') {
+    this.asking = !this.status
+    this.tab = 'replay'
+    // With a run already shown, the one that can't be read is only told of.
+    if (!(await this.readStatus(text, name)) && this.status && this.problem) {
+      toast(`${this.problem.title}. ${this.problem.detail}`.replaceAll('`', ''), 'err')
+      this.problem = null
+    }
+  }
+
+  /** Take the run's status away; a tab that had only that asks for one. */
+  clearStatus() {
+    this.status = null
+    if (!this.opened) {
+      this.asking = true
+      this.tab = 'replay'
+    }
+  }
+
+  /** It holds a run, or waits for one, and no log yet. */
+  get runOnly(): boolean {
+    return !this.opened && (!!this.status || this.asking)
+  }
+
+  /** Its Replay screen is up and asks for a run's status. */
+  get wantsStatus(): boolean {
+    return this.tab === 'replay' && !this.status
+  }
 
   private gen = 0 // bumped per query, so late pages of an old one are dropped
   private asked = new Set<number>()
@@ -158,7 +238,8 @@ export class LogViewer {
     this.opening = true
     this.error = null
     // A tab with nothing read yet is named by what it is reading.
-    if (!this.opened) this.sources = all
+    const first = !this.opened
+    if (first) this.sources = all
     try {
       const o = await openLogs(all, c.signal)
       if (c.signal.aborted) return
@@ -175,7 +256,7 @@ export class LogViewer {
         this.pins = []
         toast('Pins were cleared: the log changed')
       }
-      if (!add) {
+      if (!add || first) {
         this.resetQuery()
         this.view.output = mixed(o.summary)
       }
@@ -184,7 +265,12 @@ export class LogViewer {
       await this.run()
     } catch (e) {
       if (isAbort(e) || c.signal.aborted) return
-      this.error = e instanceof Error ? e.message : String(e)
+      const why = e instanceof Error ? e.message : String(e)
+      if (this.runOnly) {
+        // The run stays, without this log.
+        this.sources = []
+        toast(`Couldn't read the log: ${why}`, 'err')
+      } else this.error = why
     } finally {
       if (this.ctrl === c) this.opening = false
     }
@@ -259,12 +345,13 @@ export class LogViewer {
   remove(i: number) {
     const rest = this.sources.filter((_, j) => j !== i)
     if (rest.length) this.open(rest)
+    else if (this.status) this.dropLog()
     else logTabs.close(this)
   }
 
   /** The tab's name: its first source, and how many more. */
   get title(): string {
-    if (!this.sources.length) return 'New log'
+    if (!this.sources.length) return this.status ? this.status.run.name || this.status.name : this.asking ? 'Replay a run' : 'New log'
     const more = this.sources.length - 1
     return sourceName(this.sources[0]) + (more ? ` +${more}` : '')
   }
@@ -294,10 +381,20 @@ export class LogViewer {
   }
 
   close() {
+    this.statusCtrl?.abort()
+    this.status = null
+    this.asking = false
+    this.problem = null
+    this.dropLog()
+  }
+
+  /** Let go of the log, keeping the run's status. */
+  private dropLog() {
     this.ctrl?.abort()
     this.following = false
     this.compare = null
-    this.status = null
+    this.pins = []
+    this.version++
     if (this.id) closeLog(this.id).catch(() => {})
     this.sources = []
     this.opened = null
@@ -612,27 +709,54 @@ class LogTabs extends WorkTabs<LogViewer> {
 
   /** Read sources in a tab of their own (the current tab when it holds
    *  nothing yet), or add them to the current log, merged by time. A
-   *  folder file already open on its own just gets its tab back. */
-  open(sources: LogSource[], add = false) {
+   *  folder file already open on its own just gets its tab back. Returns
+   *  the tab they are in. */
+  open(sources: LogSource[], add = false): LogViewer | undefined {
     if (!sources.length) return
     const cur = this.current
-    if (add && cur?.opened) {
+    if (add && cur && (cur.opened || cur.runOnly)) {
       cur.open(sources, true)
-      return
+      return cur
     }
     const one = sources.length === 1 && sources[0].kind === 'path' ? sources[0].path : null
     const same = one && this.list.find((v) => v.sources.length === 1 && v.sources[0].kind === 'path' && v.sources[0].path === one)
     if (same) {
       this.current = same
-      return
+      return same
     }
-    let v = cur && !cur.opened && !cur.opening ? cur : null
+    let v = cur && !cur.opened && !cur.opening && !cur.status ? cur : null
     if (!v) {
       v = new LogViewer()
       this.list = [...this.list, v]
     }
     this.current = v
+    v.asking = false
+    v.tab = 'entries'
     v.open(sources)
+    return v
+  }
+
+  /** Pasted logs are numbered across the tabs, so tabs and chips tell
+   *  them apart: the lowest number not in use ("Pasted" is the first). */
+  paste(text: string, add = false, name?: string) {
+    if (!text.trim()) return
+    const used = this.list.flatMap((v) => v.sources.flatMap((s) => (s.kind !== 'text' ? [] : s.name === 'Pasted' ? [{ n: 1 }] : /^Pasted (\d+)$/.test(s.name) ? [{ n: Number(s.name.slice(7)) }] : [])))
+    const n = freeNumber(used)
+    return this.open([{ kind: 'text', name: name ?? (n === 1 ? 'Pasted' : `Pasted ${n}`), text }], add)
+  }
+
+  /** A tab to replay a run in: one that waits for its status, or that
+   *  reads the one given. */
+  openRun(text?: string, name?: string) {
+    let v = this.current && this.current.runOnly && !this.current.status ? this.current : null
+    if (!v) {
+      v = new LogViewer()
+      this.list = [...this.list, v]
+    }
+    this.current = v
+    v.asking = true
+    v.tab = 'replay'
+    if (text !== undefined) v.replay(text, name)
   }
 
   /** A closed tab lets the server go of its log. */

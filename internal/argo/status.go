@@ -23,6 +23,7 @@ import (
 // Run is a workflow run's status.
 type Run struct {
 	Name       string    `json:"name"`
+	Namespace  string    `json:"namespace,omitempty"`
 	Phase      string    `json:"phase,omitempty"` // Running, Succeeded, Failed, Error
 	StartedAt  time.Time `json:"startedAt,omitzero"`
 	FinishedAt time.Time `json:"finishedAt,omitzero"`
@@ -55,21 +56,56 @@ type RunNode struct {
 }
 
 // ErrNoStatus means the text holds no workflow status. What ReadStatus
-// returns is this, or says more exactly what is wrong; errors.Is holds
-// for all of them.
-var ErrNoStatus = errors.New("no workflow status here: give the output of `argo get <workflow> -o yaml` (or -o json)")
+// returns is a *StatusError that says which way; errors.Is holds for
+// all of them.
+var ErrNoStatus = errors.New("no workflow status")
 
-type statusError string
+// StatusError is why a text can't be read as a run: what it is, and what
+// to do about it.
+type StatusError struct {
+	Title  string
+	Detail string
+}
 
-func (e statusError) Error() string        { return string(e) }
-func (e statusError) Is(target error) bool { return target == ErrNoStatus }
+func (e *StatusError) Error() string        { return e.Title + ". " + e.Detail }
+func (e *StatusError) Is(target error) bool { return target == ErrNoStatus }
 
-const (
-	errCut       = statusError("this workflow is cut off partway, so its run can't be read: save the whole output of `argo get <workflow> -o yaml` again")
-	errNotRun    = statusError("this workflow has no run status: it holds the steps to run, not what happened. `argo get <workflow> -o yaml` reads a run with its status")
-	errOffloaded = statusError("this run's step details are missing: the cluster keeps them in Argo's database. `argo get <workflow> -o yaml` can fetch them when it goes through the Argo server; `kubectl get` can't")
-	errPacked    = statusError("this run's step details are compressed and can't be unpacked: use `argo get <workflow> -o yaml` instead of `kubectl get`")
+var (
+	errOther     = &StatusError{"There is no workflow run in this", "It reads as YAML or JSON, but holds no run. Give the output of `argo get <workflow> -o yaml`."}
+	errText      = &StatusError{"This is not YAML or JSON", "Give the output of `argo get <workflow> -o yaml`, or the file it was saved to."}
+	errSummary   = &StatusError{"This is not YAML or JSON", "It looks like the short summary `argo get` prints on its own. Add `-o yaml` at the end of the command."}
+	errList      = &StatusError{"This is a list, not one run", "Run `argo get <workflow> -o yaml` with a name from it."}
+	errLog       = &StatusError{"This is a log, not a run's status", "Add it as a log. The status comes from `argo get <workflow> -o yaml`."}
+	errCut       = &StatusError{"This run is cut off partway", "Save the whole output of `argo get <workflow> -o yaml` again."}
+	errNotRun    = &StatusError{"This workflow has no run status", "It holds the steps to run, but not what happened when they ran. `argo get <workflow> -o yaml` reads a run with its status."}
+	errOffloaded = &StatusError{"This run's step details are missing", "The cluster keeps them in Argo's database. `argo get <workflow> -o yaml` can fetch them when it goes through the Argo server; `kubectl get` can't."}
+	errPacked    = &StatusError{"The steps in this file are compressed", "They can't be unpacked here. Use `argo get <workflow> -o yaml` instead of `kubectl get`."}
 )
+
+var (
+	summaryText = regexp.MustCompile(`(?m)\A\s*Name:\s+\S+\s*$[\s\S]*^(Namespace|Status|ServiceAccount):\s`)
+	listText    = regexp.MustCompile(`\A\s*NAME\s+STATUS\s+AGE\b`)
+	failedText  = regexp.MustCompile(`\A\s*(Error from server|[Ee]rror: |FATA\[|time=\S+ level=fatal)`)
+	logText     = regexp.MustCompile(`\A\s*(\{".*\}\s*\n|time=|\d{4}-\d\d-\d\d[T ]|[a-z0-9.-]+-\d{6,}: )`)
+)
+
+// notRead says what a text is that doesn't read as YAML or JSON, or
+// reads as some by chance: what the other commands print.
+func notRead(content []byte) *StatusError {
+	switch {
+	case summaryText.Match(content):
+		return errSummary
+	case listText.Match(content):
+		return errList
+	case failedText.Match(content):
+		line, _, _ := strings.Cut(strings.TrimSpace(string(content)), "\n")
+		if r := []rune(line); len(r) > 200 {
+			line = string(r[:200]) + "…"
+		}
+		return &StatusError{"The command failed, so there is no run here", "Put this right and run it again: " + strings.TrimSpace(line)}
+	}
+	return nil
+}
 
 // ReadStatus reads a workflow's status from YAML or JSON: a whole
 // Workflow, a List of them (the first with a status), or just its
@@ -91,16 +127,22 @@ func ReadStatus(content []byte) (*Run, error) {
 			}
 		}
 	}
+	if e := notRead(content); e != nil {
+		return nil, e
+	}
 	if f.HasErrors() {
-		if workflowText.Match(content) {
+		switch {
+		case workflowText.Match(content):
 			return nil, errCut
+		case logText.Match(content):
+			return nil, errLog
 		}
-		return nil, fmt.Errorf("%w (the text doesn't read as YAML or JSON)", ErrNoStatus)
+		return nil, errText
 	}
 	if problem != nil {
 		return nil, problem
 	}
-	return nil, ErrNoStatus
+	return nil, errOther
 }
 
 // workflowText finds a Workflow's kind in a text too broken to parse.
@@ -143,9 +185,9 @@ func readRun(wf *yamlkit.Node) (*Run, error) {
 	kind := wf.Get("kind").Str()
 	if kind != "" && kind != "Workflow" {
 		if strings.HasPrefix(wf.Get("apiVersion").Str(), "argoproj.io/") {
-			return nil, statusError("this is a " + kind + ", not a run of one: give the output of `argo get <workflow> -o yaml`")
+			return nil, &StatusError{"This is a " + kind + ", not a run of one", "It says what to run, not what happened. `argo get <workflow> -o yaml` reads a run with its status."}
 		}
-		return nil, statusError("this is a " + kind + ", not an Argo workflow's run: give the output of `argo get <workflow> -o yaml`")
+		return nil, &StatusError{"This is a " + kind + ", not a workflow run", "Give the output of `argo get <workflow> -o yaml`, with the name of the run."}
 	}
 	status := wf.Get("status")
 	if status == nil {
@@ -158,11 +200,24 @@ func readRun(wf *yamlkit.Node) (*Run, error) {
 	if nodes == nil || nodes.Kind != yamlkit.KindMap || len(nodes.Pairs) == 0 {
 		switch {
 		case kind == "":
-			return nil, ErrNoStatus
+			return nil, errOther
 		case status.Get("offloadNodeStatusVersion").Str() != "":
 			return nil, errOffloaded
 		case status.Get("compressedNodes").Str() != "":
 			return nil, errPacked
+		}
+		// Argo sets a phase before the first step, and may end there.
+		switch phase := status.Get("phase").Str(); phase {
+		case "Pending", "Running":
+			return nil, &StatusError{"No step of this run had begun", "It was saved too early to replay. Get its status again in a moment, with `argo get <workflow> -o yaml`."}
+		case "Failed", "Error":
+			why := strings.TrimSpace(status.Get("message").Str())
+			if why == "" {
+				why = "`argo get <workflow>` may say more."
+			} else {
+				why = "Argo says: " + why
+			}
+			return nil, &StatusError{"This run ended before any step began", why}
 		}
 		return nil, errNotRun
 	}
@@ -173,6 +228,7 @@ func readRun(wf *yamlkit.Node) (*Run, error) {
 	}
 	run := &Run{
 		Name:       wf.Get("metadata").Get("name").Str(),
+		Namespace:  wf.Get("metadata").Get("namespace").Str(),
 		Phase:      status.Get("phase").Str(),
 		StartedAt:  when(status.Get("startedAt")),
 		FinishedAt: when(status.Get("finishedAt")),

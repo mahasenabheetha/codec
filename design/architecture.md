@@ -232,7 +232,10 @@ Files over 8 MB are not listed or read.
   (nodes in tree order with phase, times, exit code, message and each
   pod's name), for the Log viewer, and its `flow` for a replay (steps
   inside groups and loops with their tries, and which sibling waited for
-  which, the critical path and the step count); nothing is kept. A replay's
+  which, the critical path and the step count); nothing is kept. Text
+  that holds no run is a 422 with a title (what it is) and a detail (what
+  to do next), both `argo.StatusError`. A log tab can hold a run without
+  its log, or wait for one (`LogViewer.runOnly`, `wantsStatus`). A replay's
   state at any second is a pure function of it (`replay/state.ts`), and so
   is all that `features/replay` draws, its graph too: the shared `Graph`
   lays out nodes, lanes and boxes once (`lib/utils/graphlayout.ts`, pure),

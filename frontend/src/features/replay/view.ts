@@ -109,6 +109,17 @@ export function countsOf(kids: Now[]): [State, number][] {
 /** What went wrong, then what is on, then what is over. */
 export const rank: Record<State, number> = { fail: 0, error: 0, logerr: 0, retry: 1, run: 2, hold: 2, logging: 2, wait: 3, ok: 4, logged: 4, skip: 5, omit: 5, idle: 6 }
 
+/** How a run went, as one state. */
+export const runState = (run: ReplayRun): State =>
+  run.estimated ? 'logged' : run.live ? 'run' : run.phase === 'Succeeded' ? 'ok' : run.phase === 'Error' ? 'error' : 'fail'
+
+/** A run in a few words, to choose it by: how it went, and whether its
+ *  log is here. */
+export function runText(run: ReplayRun): string {
+  const how = run.live ? `Last update at ${clock(run.end)}, still running` : `${stateName[runState(run)]} after ${words(run.end)}`
+  return `${how}, ${run.hasLog ? 'with its log' : 'no log'}`
+}
+
 /** The groups and loops a step is in, the innermost first. */
 export function parentsOf(run: ReplayRun, id: string): string[] {
   const by = new Map(run.steps.map((s) => [s.id, s]))

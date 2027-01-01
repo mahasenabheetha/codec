@@ -132,6 +132,7 @@ export const analyzeArgo = (scope: ArgoScope, signal?: AbortSignal) =>
 /** A workflow run's status (internal/argo/status.go): its step tree. */
 export interface ArgoRun {
   name: string
+  namespace?: string
   phase?: string
   startedAt?: string
   finishedAt?: string
@@ -191,6 +192,7 @@ export interface ArgoRunNode {
   depth: number
 }
 
-/** Read `argo get <wf> -o yaml|json` output; 422 when it holds no status. */
+/** Read `argo get <wf> -o yaml|json` output; 422 when it holds no run,
+ *  with a title (what it is) and a detail (what to do) in the body. */
 export const readArgoStatus = (text: string, signal?: AbortSignal) =>
   request<ArgoRun>('POST', '/api/v2/argo/status', { text }, signal)

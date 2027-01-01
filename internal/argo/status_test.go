@@ -25,7 +25,7 @@ func TestReadStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Name != "release-qx7vb" || r.Phase != "Failed" || r.FinishedAt.Sub(r.StartedAt).Seconds() != 30 {
+	if r.Name != "release-qx7vb" || r.Namespace != "ci" || r.Phase != "Failed" || r.FinishedAt.Sub(r.StartedAt).Seconds() != 30 {
 		t.Errorf("run %+v", r)
 	}
 	// Each node once, under its first parent, in the order listed.

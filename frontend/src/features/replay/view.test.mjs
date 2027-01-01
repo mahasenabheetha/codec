@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { statesAt } from './state.ts'
-import { barsOf, clock, countsOf, followed, logRows, nearest, parentsOf, rowsOf, stateText, ticksOf, toLines, words } from './view.ts'
+import { barsOf, clock, countsOf, followed, logRows, nearest, parentsOf, rowsOf, stateText, ticksOf, toLines, words, runState, runText } from './view.ts'
 
 const pod = (start, end, phase = 'Succeeded', more = {}) => ({ start, end, phase, ok: end === undefined ? undefined : phase === 'Succeeded', sources: [], errors: 0, ...more })
 const step = (id, tries, more = {}) => ({ id, name: id, parent: '', kind: 'step', kids: [], tries, phase: tries.at(-1)?.phase ?? '', start: tries[0]?.start, end: tries.at(-1)?.end, ...more })
@@ -91,4 +91,12 @@ test('a group open to its failures, the others behind one row', () => {
 
 test("a group's steps, counted by how they are doing", () => {
   assert.deepEqual(countsOf(['ok', 'idle', 'run', 'fail', 'ok'].map((state) => ({ state }))), [['fail', 1], ['run', 1], ['ok', 2], ['idle', 1]])
+})
+
+test('a run says how it went, and whether its log is here', () => {
+  const run = (more) => ({ name: 'shop-x7k2p', phase: 'Failed', end: 642, live: false, estimated: false, hasLog: true, steps: [], links: [], ...more })
+  assert.equal(runText(run()), 'Failed after 10 min 42 s, with its log')
+  assert.equal(runText(run({ phase: 'Succeeded', hasLog: false })), 'Succeeded after 10 min 42 s, no log')
+  assert.equal(runText(run({ phase: 'Running', live: true, end: 400 })), 'Last update at 6:40, still running, with its log')
+  assert.equal(runState(run({ phase: 'Error' })), 'error')
 })

@@ -254,12 +254,21 @@ func TestReadStatusProblems(t *testing.T) {
 	}
 	head := "apiVersion: argoproj.io/v1alpha1\nkind: Workflow\nmetadata: {name: w}\n"
 	tests := map[string]struct{ in, says string }{
-		"another kind":          {"apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: x}\n", "this is a Deployment, not an Argo"},
-		"a template":            {"apiVersion: argoproj.io/v1alpha1\nkind: WorkflowTemplate\nspec: {}\n", "this is a WorkflowTemplate, not a run"},
+		"another kind":          {"apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: x}\n", "This is a Deployment, not a workflow run"},
+		"a template":            {"apiVersion: argoproj.io/v1alpha1\nkind: WorkflowTemplate\nspec: {}\n", "This is a WorkflowTemplate, not a run"},
 		"not run yet":           {head + "spec: {entrypoint: main}\n", "no run status"},
 		"yaml cut at a line":    {half, "cut off"},
 		"yaml cut in a line":    {half + "    de: {id: de, na", "cut off"},
 		"json cut":              {`{"kind": "Workflow", "status": {"phase": "Failed", "nodes": {"w": {"id": "w"`, "cut off"},
+		"saved too early":       {head + "status: {phase: Pending}\n", "No step of this run had begun"},
+		"no step began":         {head + "status: {phase: Error, message: \"invalid spec: no entrypoint\"}\n", "Argo says: invalid spec"},
+		"a pod's log":           {"w-build-1234567890: {\"level\":\"info\"}\nw-build-1234567890: done\n", "a log, not"},
+		"a log of json lines":   {"{\"level\":\"info\"}\n{\"level\":\"warn\"}\n", "a log, not"},
+		"broken json":           {"{\"a\": [1,", "not YAML or JSON"},
+		"the short summary":     {"Name:                w-x7k2p\nNamespace:           shop\nStatus:              Failed\n\nSTEP       TEMPLATE  PODNAME\n ✖ w-x7k2p main\n", "Add `-o yaml`"},
+		"a list of runs":        {"NAME      STATUS   AGE\nw-x7k2p   Failed   2d\n", "one run"},
+		"a command that failed": {"Error from server (NotFound): workflows.argoproj.io \"w\" not found\n", "run it again: Error from server (NotFound)"},
+		"some other yaml":       {"a: 1\n", "no workflow run"},
 		"kept in a database":    {head + "status: {phase: Failed, offloadNodeStatusVersion: \"fnv:1\"}\n", "Argo's database"},
 		"compressed, damaged":   {head + "status: {phase: Failed, compressedNodes: aGVsbG8=}\n", "compressed"},
 		"compressed, truncated": {head + "status: {phase: Failed, compressedNodes: " + pack(`{"w":{"id":"w","name":"w"}}`)[:20] + "}\n", "compressed"},

@@ -49,6 +49,7 @@
         ['G', 'Show or hide the graph'],
         ['L', 'Enlarge the log'],
         ['Q', 'Skip quiet time'],
+        ['R', 'Choose another run'],
         ['+', 'Zoom in'],
         ['-', 'Zoom out'],
         ['0', 'Fit the whole run'],

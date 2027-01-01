@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
+  import { untrack, type Snippet } from 'svelte'
   import Activity from '@lucide/svelte/icons/activity'
   import CircleX from '@lucide/svelte/icons/circle-x'
   import Keyboard from '@lucide/svelte/icons/keyboard'
@@ -21,6 +21,7 @@
   import { advance, nextEvent, nextFailure, previousEvent, statesAt, timeline } from './state'
   import { stateLook } from './states'
   import RunGraph from './RunGraph.svelte'
+  import RunPicker, { type RunChoice } from './RunPicker.svelte'
   import StepPanel from './StepPanel.svelte'
   import Timeline from './Timeline.svelte'
   import { clock, followed, type TryLog } from './view'
@@ -34,9 +35,16 @@
     active: boolean
     read: (t: ReplayTry) => Promise<TryLog>
     onshow: (sources: string[]) => void
+    /** In place of a step's log when the run's isn't loaded. */
+    nolog: Snippet
+    /** The runs loaded, this one among them. */
+    choices: () => RunChoice[]
+    onchoose: (key: number) => void
+    onother: () => void
   }
 
-  let { run, player, active, read, onshow }: Props = $props()
+  let { run, player, active, read, onshow, nolog, choices, onchoose, onother }: Props = $props()
+  let choosing = $state(false)
 
   const tl = $derived(timeline(run))
   const states = $derived(statesAt(run, player.t))
@@ -100,6 +108,10 @@
     })
     return () => cancelAnimationFrame(id)
   })
+  // The log taken away while it was enlarged.
+  $effect(() => {
+    if (!run.hasLog) player.big = false
+  })
   // Leaving the tab pauses it.
   $effect(() => () => untrack(() => (player.playing = false)))
 
@@ -119,7 +131,8 @@
       shortcut('C', togglePath, opts),
       shortcut('F', () => player.follow(), opts),
       shortcut('G', toggleGraph, opts),
-      shortcut('L', () => (player.big = !player.big), opts),
+      shortcut('L', () => (player.big = run.hasLog && !player.big), opts),
+      shortcut('R', () => (choosing = true), opts),
       shortcut('Q', () => (player.quiet = !player.quiet), opts),
       shortcut('+', () => zoom(player.zoom * 2), opts),
       shortcut('=', () => zoom(player.zoom * 2), opts), // the same key without Shift
@@ -146,7 +159,7 @@
   <Timeline {run} {player} {tl} {states} shown={path ? undefined : step?.id} critical={onPath?.steps} {only} onseek={seek} />
 {/snippet}
 {#snippet panel()}
-  {#if step}<StepPanel {run} {player} {step} {path} {states} {read} {onshow} />{/if}
+  {#if step}<StepPanel {run} {player} {step} {path} {states} {read} {onshow} {nolog} />{/if}
 {/snippet}
 
 {#snippet deck()}
@@ -159,8 +172,8 @@
     <span class="clock">{clock(player.t)}</span>
     <span class="muted">of {clock(run.end)}</span>
     <span class="rule" aria-hidden="true"></span>
-    <span class="name" title={run.name}>{run.name}</span>
-    <span class="state" style:--st={look.colour} title={run.message}><look.icon size={12} />{result.text}</span>
+    <RunPicker name={run.name} {choices} onpick={onchoose} {onother} bind:open={choosing} />
+    <span class="state" style:--st={look.colour} title={run.live ? `Last update at ${clock(run.end)}, still running. Get its status again to see more.` : run.message}><look.icon size={12} />{result.text}</span>
     <span class="spacer"></span>
     <span class="muted">Speed</span>
     <Select label="Speed" items={speeds.map((v) => ({ value: String(v), label: `${v}×` }))} value={String(speed.value)} onchange={(v) => (speed.value = Number(v))} />
@@ -251,13 +264,6 @@
     height: 22px;
     margin: 0 var(--s-1);
     background: var(--border);
-  }
-  .name {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-family: var(--font-mono);
   }
   .state {
     display: inline-flex;

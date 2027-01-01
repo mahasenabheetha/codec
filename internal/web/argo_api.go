@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"path"
 	"strings"
@@ -111,7 +112,11 @@ func (s *Server) handleArgoStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	run, err := argo.ReadStatus([]byte(req.Text))
 	if err != nil {
-		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		body := map[string]string{"error": err.Error()}
+		if se := (*argo.StatusError)(nil); errors.As(err, &se) {
+			body["title"], body["detail"] = se.Title, se.Detail
+		}
+		writeJSON(w, http.StatusUnprocessableEntity, body)
 		return
 	}
 	writeJSON(w, http.StatusOK, run)

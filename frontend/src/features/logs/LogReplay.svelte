@@ -11,8 +11,10 @@
   import Replay from '../replay/Replay.svelte'
   import { fromStatus, type ReplayTry } from '../replay/run'
   import { toLines, type TryLog } from '../replay/view'
+  import { runText, runState } from '../replay/view'
+  import NoLog from './NoLog.svelte'
   import { term } from './terms'
-  import { useViewer } from './viewer.svelte'
+  import { logTabs, useViewer } from './viewer.svelte'
 
   // The run's status and this log, played back together (features/replay).
   let { active, onshow }: { active: boolean; onshow: () => void } = $props()
@@ -41,6 +43,20 @@
     })
   }
 
+  // Every run loaded, in any tab, this one among them.
+  const choices = () =>
+    logTabs.list.flatMap((v) => {
+      if (!v.status) return []
+      const r = v === viewer ? run : fromStatus(v.status.run, v.opened?.summary.steps)
+      return [{ key: v.key, name: r.name || v.status.name, sub: runText(r), state: runState(r), on: v === viewer }]
+    })
+  function choose(key: number) {
+    const v = logTabs.list.find((x) => x.key === key)
+    if (!v) return
+    v.tab = 'replay'
+    logTabs.select(v)
+  }
+
   // What has been read, for as long as the log is this one.
   const keep = 60
   const read = $derived.by(() => {
@@ -61,7 +77,9 @@
   })
 </script>
 
-<Replay {run} {player} {active} {read} onshow={(sources) => {
+{#snippet nolog()}<NoLog />{/snippet}
+
+<Replay {run} {player} {active} {read} {nolog} {choices} onchoose={choose} onother={() => logTabs.openRun()} onshow={(sources) => {
   viewer.follow(query(sources))
   onshow()
 }} />

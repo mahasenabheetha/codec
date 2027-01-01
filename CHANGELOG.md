@@ -11,7 +11,7 @@ All notable changes to codec are documented here. The format follows
 - **Workflow status** reads a big run as `kubectl get wf` prints it,
   with its step details compressed.
 - **Replay** plays an Argo run back: a tab beside Steps in the Log
-  viewer once the workflow's status is added. Every step on one
+  viewer for a workflow's log and its status. Every step on one
   timeline, with its wait for a pod, its tries and its failures; play it
   at 10 to 300 times the speed, drag to any moment, or jump to the next
   event or failure. The step's log beside it reads up to that moment.
@@ -25,6 +25,12 @@ All notable changes to codec are documented here. The format follows
     the slowest, and lists them: failed first, then running, then slowest.
   - **Critical path** brings out the steps that set how long the run
     took, and lists each one's share of it.
+  - **No log needed**: open, drop or paste a run's status by itself, or
+    choose **Replay an Argo run…**, which shows the command that gets it.
+    Its log can be added before or after.
+  - **A run still going** plays up to its last update, and **Update
+    status…** takes a newer one. With several runs loaded, the run's name
+    (or `R`) changes between them.
 - The **Steps** tab says how many steps a run has: groups don't count,
   and a loop is one step, with its items counted apart.
 
@@ -38,7 +44,8 @@ All notable changes to codec are documented here. The format follows
   status** and in Text & data's diff.
 - **Workflow status** says what is wrong with a file it can't use:
   another kind of object, a workflow that hasn't run, one cut off
-  partway, or one whose step details the cluster keeps elsewhere.
+  partway, or one whose step details the cluster keeps elsewhere. Each
+  message says what to do next, with the command where there is one.
 
 ### Changed
 

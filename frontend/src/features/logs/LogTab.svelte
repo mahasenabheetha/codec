@@ -48,6 +48,8 @@
   import LogPins, { copyPins } from './LogPins.svelte'
   import LogReplay from './LogReplay.svelte'
   import LogSteps from './LogSteps.svelte'
+  import LoadRun from '../replay/LoadRun.svelte'
+  import RunOnly from './RunOnly.svelte'
   import StatusPicker from './StatusPicker.svelte'
   import { maskSecrets } from './mask'
   import QueryInput from './QueryInput.svelte'
@@ -68,7 +70,6 @@
 
   let queryField = $state<HTMLInputElement>()
   let list = $state<LogList>()
-  let tab = $state<'entries' | 'steps' | 'replay' | 'errors' | 'fields' | 'pins' | 'compare'>('entries')
   let columnFilter = $state('')
 
   // The whole log's histogram, kept from before a time range was
@@ -97,12 +98,13 @@
   const others = $derived(logTabs.list.filter((v) => v !== viewer && v.opened))
   function compareWith(o: LogViewer) {
     comparePicker = false
-    tab = 'compare'
+    viewer.tab = 'compare'
     viewer.compareWith(o)
   }
   $effect(() => {
-    if (tab === 'compare' && !viewer.compare) tab = 'entries'
-    if (tab === 'replay' && !viewer.status) tab = s?.steps?.length ? 'steps' : 'entries'
+    if (viewer.tab === 'compare' && !viewer.compare) viewer.tab = 'entries'
+    if (viewer.opened && viewer.tab === 'replay' && !replayOffered) viewer.tab = s?.steps?.length ? 'steps' : 'entries'
+    if (viewer.opened && viewer.tab === 'steps' && !s?.steps?.length && !viewer.status) viewer.tab = 'entries'
   })
   // Live follow: once a second, ask whether the followed folder files
   // changed (size or time, at any size, so a log past what the Explorer
@@ -167,7 +169,7 @@
 
   /** Select entry i and bring it into view in the entries. */
   async function jump(i: number) {
-    tab = 'entries'
+    viewer.tab = 'entries'
     const pos = await viewer.locate(i)
     if (pos < 0) return
     viewer.select(i, pos)
@@ -273,7 +275,7 @@
   // j/k or the arrows move through the entries, e and Shift+E to the
   // next and previous error, / to the query.
   $effect(() => {
-    const when = () => active && !!viewer.opened && tab === 'entries'
+    const when = () => active && !!viewer.opened && viewer.tab === 'entries'
     const step = (d: number) => () =>
       selectAt(viewer.selectedPos === null ? (d > 0 ? 0 : viewer.rowCount - 1) : viewer.selectedPos + d, d > 0 ? 1 : -1)
     const offs = [
@@ -297,6 +299,9 @@
   })
 
   const s = $derived(viewer.opened?.summary)
+  // An Argo log's run can be replayed: without its status, Replay says
+  // how to get it.
+  const replayOffered = $derived(!!viewer.status || viewer.asking || !!s?.workflows?.length)
   const start = $derived(s?.from ? new Date(s.from).getTime() : 0)
   const days = $derived(!!s?.from && !!s?.to && new Date(s.to).getTime() - start > 86_400_000)
   const ranged = $derived(!!viewer.applied.from || !!viewer.applied.to)
@@ -310,13 +315,13 @@
   // showing in the views it filters (errors, fields), so a filter on
   // them is never out of sight. Elsewhere the strip of files says the
   // log's size, span and trouble in a line.
-  const glance = $derived(tab === 'entries')
-  const searched = $derived(tab === 'entries' || tab === 'errors' || tab === 'fields')
+  const glance = $derived(viewer.tab === 'entries')
+  const searched = $derived(viewer.tab === 'entries' || viewer.tab === 'errors' || viewer.tab === 'fields')
   // The search shows only in the views it filters: from another, go to
   // the entries first.
   async function toSearch() {
     if (!searched) {
-      tab = 'entries'
+      viewer.tab = 'entries'
       await tick()
     }
     queryField?.focus()
@@ -338,8 +343,8 @@
         title: 'Log viewer: Show ' + t[0].toUpperCase() + t.slice(1),
         group: 'Log viewer',
         run: () => {
-          if (t === 'replay' && !viewer.status) toast('Add the run\'s status first: Workflow status…')
-          else tab = t
+          if (t === 'replay' && !replayOffered) logTabs.openRun()
+          else viewer.tab = t
         },
       })),
     ],
@@ -353,7 +358,7 @@
       else if (viewer.input) viewer.input = ''
     },
   })
-  toolStatus(() => active, () => {
+  toolStatus(() => active && !viewer.runOnly, () => {
     if (viewer.error) return { text: viewer.error, tone: 'err' }
     if (viewer.opening) return { text: 'Reading the log…' }
     if (!s) return { text: 'Ready' }
@@ -363,7 +368,9 @@
   })
 </script>
 
-{#if !viewer.opened || !s}
+{#if viewer.runOnly}
+  <RunOnly {active} />
+{:else if !viewer.opened || !s}
   <div class="empty">
     {#if viewer.opening}
       <EmptyState icon={List} title="Reading the log…" description={viewer.sources.map(sourceName).join(', ')} />
@@ -390,7 +397,7 @@
           <button type="button" class="chip-x" aria-label="Remove {sourceName(src)}" onclick={() => viewer.remove(i)}><X size={12} /></button>
         </span>
       {/each}
-      {#if s.workflows?.length || viewer.status}<StatusPicker onread={() => (tab = 'steps')} />{/if}
+      {#if s.workflows?.length || viewer.status}<StatusPicker />{/if}
       <span class="spacer"></span>
       {#if !glance}
         <span class="sum">
@@ -634,19 +641,19 @@
 
     <div class="views">
       <SegmentedControl
-        bind:value={tab}
+        bind:value={viewer.tab}
         label="Views"
         options={[
           { value: 'entries', label: 'Entries', icon: List, count: viewer.total },
           ...(s.steps?.length || viewer.status ? [{ value: 'steps' as const, label: 'Steps', icon: Workflow, count: viewer.status ? viewer.status.run.flow.count.steps : s.steps!.length }] : []),
-          ...(viewer.status ? [{ value: 'replay' as const, label: 'Replay', icon: History }] : []),
+          ...(replayOffered ? [{ value: 'replay' as const, label: 'Replay', icon: History }] : []),
           { value: 'errors', label: 'Errors', icon: CircleX, count: s.groups },
           { value: 'fields', label: 'Fields', icon: Tag },
           { value: 'pins', label: 'Pins', icon: PinIcon, count: viewer.pins.length },
           ...(viewer.compare ? [{ value: 'compare' as const, label: 'Compare', icon: GitCompareArrows }] : []),
         ]}
       />
-      {#if tab === 'pins' && viewer.pins.length}
+      {#if viewer.tab === 'pins' && viewer.pins.length}
         <span class="spacer"></span>
         <Button size="sm" tone="copy" icon={ClipboardCopy} onclick={() => copyPins(viewer, false)}>Copy pins as text</Button>
         <Button size="sm" tone="copy" icon={ClipboardCopy} onclick={() => copyPins(viewer, true)}>Copy as Markdown</Button>
@@ -654,17 +661,19 @@
       {/if}
     </div>
     <div class="main">
-      {#if tab === 'steps'}
-        <LogSteps onjump={jump} onshow={() => (tab = 'entries')} />
-      {:else if tab === 'replay' && viewer.status}
-        <LogReplay {active} onshow={() => (tab = 'entries')} />
-      {:else if tab === 'errors'}
-        <LogGroups onjump={jump} onshow={() => (tab = 'entries')} />
-      {:else if tab === 'fields'}
-        <LogFields onshow={() => (tab = 'entries')} />
-      {:else if tab === 'pins'}
+      {#if viewer.tab === 'steps'}
+        <LogSteps onjump={jump} onshow={() => (viewer.tab = 'entries')} />
+      {:else if viewer.tab === 'replay' && viewer.status}
+        <LogReplay {active} onshow={() => (viewer.tab = 'entries')} />
+      {:else if viewer.tab === 'replay'}
+        <LoadRun withLog workflow={s.workflows?.length === 1 ? s.workflows[0] : undefined} reading={viewer.reading} problem={viewer.problem} onread={(t, name) => viewer.readStatus(t, name)} />
+      {:else if viewer.tab === 'errors'}
+        <LogGroups onjump={jump} onshow={() => (viewer.tab = 'entries')} />
+      {:else if viewer.tab === 'fields'}
+        <LogFields onshow={() => (viewer.tab = 'entries')} />
+      {:else if viewer.tab === 'pins'}
         <LogPins onjump={jump} histogram={overview ?? viewer.histogram} />
-      {:else if tab === 'compare' && viewer.compare}
+      {:else if viewer.tab === 'compare' && viewer.compare}
         <LogCompare onjump={jump} />
       {:else if viewer.total === 0 && !viewer.loading}
         <EmptyState icon={Search} title="Nothing matches" description="Change the query or the time range." />

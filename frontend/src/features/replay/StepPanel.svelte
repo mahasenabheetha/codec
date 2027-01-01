@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import Activity from '@lucide/svelte/icons/activity'
   import ChevronLeft from '@lucide/svelte/icons/chevron-left'
   import Copy from '@lucide/svelte/icons/copy'
@@ -25,9 +26,10 @@
     states: Map<string, Now>
     read: (t: ReplayTry) => Promise<TryLog>
     onshow: (sources: string[]) => void
+    nolog: Snippet
   }
 
-  let { run, player, step, path, states, read, onshow }: Props = $props()
+  let { run, player, step, path, states, read, onshow, nolog }: Props = $props()
 
   const t = $derived(player.t)
   const now = $derived(states.get(step.id)!)
@@ -80,8 +82,16 @@
     if (at?.first !== undefined && step.kind !== 'suspend')
       add('Waited', `about ${words(Math.min(t, at.first) - at.start)}`, "An estimate: from when its pod was made to the step's first log entry")
     if (step.daemon) add('Kept on', 'It ran on while later steps used it')
-    if (over && at?.exitCode && (at.exitCode !== '0' || !at.ok)) add('Exit code', at.exitCode)
-    // With several tries each one's message is in the log, under its heading.
+    if (over && at?.exitCode && (run.hasLog || !many) && (at.exitCode !== '0' || !at.ok)) add('Exit code', at.exitCode)
+    // With several tries each one's message is in the log, under its
+    // heading; without a log, here.
+    if (many && !run.hasLog)
+      step.tries.forEach((x, i) => {
+        if (t < x.start) return
+        const ended = x.end !== undefined && t >= x.end
+        add(`Try ${i + 1}`, ended ? `${x.ok ? 'Succeeded' : x.phase === 'Error' ? 'Error' : 'Failed'} after ${words(x.end! - x.start)}${!x.ok && x.exitCode ? `, exit code ${x.exitCode}` : ''}` : 'On now')
+        if (ended && !x.ok) message(x.message)
+      })
     if (over ? now.state !== 'ok' && !many : at?.phase === 'Pending') message(at?.message || step.message)
     if (step.kind === 'suspend') add('Log', 'None: an approval or a pause runs no pod')
     return out
@@ -128,7 +138,7 @@
   </div>
   <div class="mid">
     <dl>
-      {#each facts as f (f.k)}
+      {#each facts as f, i (i)}
         <dt>{f.k}</dt>
         <dd title={f.title}>
           <span class:mono={f.copy}>{f.v}</span>
@@ -160,6 +170,8 @@
           {/snippet}
         </VirtualList>
       </div>
+    {:else if step.tries.length && step.kind !== 'suspend' && !run.hasLog}
+      {@render nolog()}
     {:else if step.tries.length && step.kind !== 'suspend'}
       <StepLog {step} {player} {read} {onshow} />
     {/if}
