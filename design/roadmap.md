@@ -109,6 +109,100 @@ values) on the favicon, PWA and desktop icons, the docs and the rail.
 history. So is **3.13.0** (small things from use, decision 107), with its
 fixes in 3.13.1 and 3.13.2.
 
+### 3.14.0: Replay, an Argo run played back
+
+Asked for 2027-01-01, from the owner's design canvas (the Replay page,
+layout A; layout B there is reference only). A DevOps engineer with a
+run that failed or was slow sees in seconds what ran when, what ran side
+by side, where it failed and what made it take so long.
+
+- **Result:** a **Replay** tab beside Steps in the Log viewer, and the
+  same player over the graph in the Argo view. One player: a graph, a
+  timeline whose axis is the scrubber, a step panel and its log, all at
+  the playhead. No new rail item.
+- **Scope:** `internal/argo`, `internal/logview`, `internal/web`,
+  `lib/components/Graph`, `features/logs`, `features/argo` and a new
+  `features/replay`. Out: what-if sliders, anything that talks to a
+  cluster or re-runs a step, Ansible runs, a CLI command.
+- **Relies on:** decisions 19, 87 and 89 (a status stays in the tab's
+  memory; codec never talks to the cluster).
+
+What the code lacks today, found while designing:
+
+| Gap | Where | Needed for |
+|---|---|---|
+| A node's `children`, `boundaryID` and `outboundNodes` are not kept; only its depth is | `argo/status.go` | Links, groups, nesting |
+| One error for every unreadable status | `argo/status.go` | The wrong-file messages |
+| A step's pods are counted for the first 50 only | `logview/argo.go` | Waits and logs in a loop of more than 50 |
+| A status can be added only once a log is open | `LogTab.svelte` | Status with no log, the empty screen |
+| `Graph` has five run statuses, no progress and no boxes round groups | `Graph.svelte` | Ten states, unfolded groups |
+
+#### Tasks
+
+Each is usable when done. If the release has to be cut short, stop after
+T6: T7 and T8 can be a release of their own.
+
+1. **T1 Status reader.** Keep the links and groups: nested DAGs and
+   steps, parallel groups, loops and their items, tries, exit handlers,
+   approvals, cached and daemon steps, a run still going. Errors that
+   say which: not an Argo workflow, cut off, step details missing or
+   compressed. Fixtures from real runs, trimmed and anonymised; the fuzz
+   test covers the new fields. *Done when* each shape has a named test.
+2. **T2 The run as a timeline.** In Go: steps, groups, tries, links, the
+   critical path and the step count, sent with the status. In the
+   browser, a pure `state.ts`: every step's state at a moment, with unit
+   tests. Lift the 50-pod limit. *Done when* a hand-checked run gives the
+   right critical path, and the count reads the same everywhere.
+3. **T3 Player, timeline and step panel** in the Log viewer: play, step
+   by event, next failure, speed, skip quiet time, zoom with fit,
+   dividers, log split by try, log enlarged. *Done when* a failed sample
+   run can be read end to end without the graph.
+4. **T4 Graph.** Extend the shared `Graph`, not a second one: ten states,
+   progress, boxes, the critical path (a failure off it stays red).
+   Hover and selection are shared with the timeline. *Done when* the
+   Kubernetes, CI, Compose and Ansible graphs look as before.
+5. **T5 Groups and big runs.** Folding in both at once, the group panel,
+   inner groups opened on their own with a path, loops as items, groups
+   open to their failures only. *Done when* a 300-step run plays within
+   the frame budget below.
+6. **T6 Loading.** The empty screen, the wrong-file messages, a status
+   with no log (no waits shown, and how to add the log), a run still
+   going, the run picker. *Done when* every message says what to do next.
+7. **T7 Argo view.** Workflow and Replay as a choice in the header, runs
+   taken from the Log viewer's tabs, the screen with no run loaded.
+   *Done when* it runs the same component as the Log viewer.
+8. **T8 Estimated from the log.** Times from each pod's first and last
+   entry, no graph, no results claimed. *Done when* nothing on screen
+   states what a log can't tell.
+9. **T9 Motion, sizes, docs.** The motion sheet, and none of it under
+   reduced motion or while paused; 900 px and 1920 px; every theme and
+   Tool colours off; keyboard and screen reader. A made-up run in the
+   sample; `docs/logs.html`, `argo.html` and `shortcuts.html` with new
+   screenshots; `design-language.md` for the player and the states.
+
+#### Rules it keeps
+
+- **Waiting is an estimate:** from the pod's creation to its first log
+  line, always "about". Without a log it is not shown at all.
+- **A state is never colour alone:** an icon and a word go with it.
+- **One step count:** groups don't count, a loop is one step, its items
+  are counted apart ("14 steps, 53 with loop items").
+- **Nothing moves while paused or after a jump.**
+- **Persisted:** pane sizes and speed only. Never the run or its place.
+- **Shortcuts:** Space, Shift+← →, N, C, F, G, L, Q, R, + − 0 and Esc,
+  active only inside the player. They get a section in the shortcuts
+  dialog, which `?` already opens, instead of a list of their own.
+
+#### To settle before T1 or while on it
+
+| Question | Proposal |
+|---|---|
+| A status file doesn't say when it was saved, so "Saved at 6:40" can't be read from it | Use the latest time in the file, and word it "Last update at 6:40, still running" |
+| Does `argo get -o yaml` unpack compressed steps, and what does it do with steps kept in a database? | Check on a real large run before writing the message that recommends it |
+| How do real files link groups (`outboundNodes`) and exit handlers? | Collect the fixtures first; the graph is only as right as they are |
+| Budgets | Play at 60 frames a second with 300 steps; a 2,000-node status read in 300 ms; both added to `scripts/perf.sh` |
+| New decision (108) | One shared player; the graph extended, not copied; waits only as estimates. Recorded once agreed |
+
 ### Later
 The rest of "Next", picked up when it fits.
 
@@ -127,7 +221,7 @@ merged into the shared ones; a filter and a reset for lint rules in
 Settings; Base64, JWT and Smart paste as Send-to targets.
 
 Ideas from the 3.10.1 review: what-if diff on a graph (nodes added,
-removed or skipped by a parameter); a run replayed over the Argo or
+removed or skipped by a parameter); a run replayed over the
 Ansible graph; one value traced from Argo CD to Helm values to the
 rendered manifest; a pin in the Log viewer that restores its query,
 range and highlights; a cron schedule on the time-zone strip; recipes
