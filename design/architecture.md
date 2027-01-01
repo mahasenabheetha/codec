@@ -228,7 +228,9 @@ Files over 8 MB are not listed or read.
   resolve templateRef across the folder's Argo files. `POST
   /argo/status` {text} → a run's step tree from `argo get -o yaml|json`
   (nodes in tree order with phase, times, exit code, message and each
-  pod's name), for the Log viewer; nothing is kept.
+  pod's name), for the Log viewer, and its `flow` for a replay (steps
+  inside groups and loops with their tries, and which sibling waited for
+  which); nothing is kept.
   CI: `POST /ci/analyze` {path, params, overrides} → stages, jobs
   (steps, matrix, effective config with origins), edges, includes,
   problems; `/yaml/hover|definition|analyze` follow includes and

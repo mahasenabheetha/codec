@@ -6,6 +6,7 @@
   import Popover from '../../lib/components/Popover.svelte'
   import { readArgoStatus } from '../../lib/api/argo'
   import { hueVar } from '../../lib/tools'
+  import { readText } from '../../lib/utils/readtext'
   import { useViewer } from './viewer.svelte'
 
   // An Argo run's status beside its log: `argo get <wf> -o yaml` (or
@@ -44,7 +45,7 @@
   async function pick(e: Event) {
     const f = (e.currentTarget as HTMLInputElement).files?.[0]
     ;(e.currentTarget as HTMLInputElement).value = ''
-    if (f) await use(await f.text(), f.name)
+    if (f) await use(await readText(f), f.name)
   }
 
   const tone = (phase = '') => (/^(Failed|Error)$/.test(phase) ? 'err' : phase === 'Succeeded' ? 'ok' : 'muted')

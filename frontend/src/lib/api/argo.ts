@@ -137,6 +137,40 @@ export interface ArgoRun {
   finishedAt?: string
   message?: string
   nodes: ArgoRunNode[] // tree order, each after its parent
+  flow: ArgoFlow
+}
+
+/** The run as steps inside groups and loops (internal/argo/flow.go),
+ *  each after its parent, and which sibling waited for which. */
+export interface ArgoFlow {
+  steps: ArgoFlowStep[]
+  links: [string, string][]
+}
+
+export interface ArgoFlowStep {
+  id: string
+  name: string
+  parent?: string
+  kind: 'step' | 'group' | 'loop' | 'retry' | 'suspend'
+  hook?: 'exit' | 'hook'
+  template?: string
+  phase?: string
+  message?: string
+  startedAt?: string
+  finishedAt?: string
+  cached?: boolean // its result came from the cache; no pod ran
+  daemon?: boolean // it kept running while later steps used it
+  tries?: ArgoTry[]
+}
+
+export interface ArgoTry {
+  id: string
+  phase?: string
+  startedAt?: string // when its pod was made
+  finishedAt?: string
+  exitCode?: string
+  message?: string
+  pod?: string
 }
 
 export interface ArgoRunNode {

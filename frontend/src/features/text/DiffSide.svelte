@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { readText } from '../../lib/utils/readtext'
   import ClipboardPaste from '@lucide/svelte/icons/clipboard-paste'
   import Eraser from '@lucide/svelte/icons/eraser'
   import FolderOpen from '@lucide/svelte/icons/folder-open'
@@ -34,7 +35,7 @@
       toast(`${f.name} is over 5 MB; compare a smaller part`, 'warn')
       return
     }
-    const text = await f.text()
+    const text = await readText(f)
     if (text.includes('\u0000')) {
       toast(`${f.name} isn't text`, 'warn')
       return

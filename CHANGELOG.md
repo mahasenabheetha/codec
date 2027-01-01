@@ -6,6 +6,19 @@ All notable changes to codec are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Workflow status** reads a big run as `kubectl get wf` prints it,
+  with its step details compressed.
+
+### Fixed
+
+- Files saved with Windows PowerShell's `>` (UTF-16) open in **Workflow
+  status** and in Text & data's diff.
+- **Workflow status** says what is wrong with a file it can't use:
+  another kind of object, a workflow that hasn't run, one cut off
+  partway, or one whose step details the cluster keeps elsewhere.
+
 ### Changed
 
 - Mermaid 13 draws the diagrams. codec now runs it at its stricter

@@ -1,0 +1,34 @@
+# A made-up run, trimmed to what codec reads, its nodes linked as Argo
+# links them: a DAG with a loop, a template of steps with a step inside
+# another level down, a retried step, an approval and an exit handler.
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata: {name: shop-abc12}
+status:
+  finishedAt: "2026-12-01T10:05:00Z"
+  nodes:
+    w: {id: w, name: shop-abc12, displayName: shop-abc12, type: DAG, phase: Failed, startedAt: "2026-12-01T10:00:00Z", finishedAt: "2026-12-01T10:04:50Z", children: [co]}
+    co: {id: co, boundaryID: w, name: shop-abc12.checkout, displayName: checkout, type: Pod, templateName: git, phase: Succeeded, startedAt: "2026-12-01T10:00:00Z", finishedAt: "2026-12-01T10:00:20Z", children: [bg, te]}
+    # A loop in a DAG: a TaskGroup node with an item each.
+    bg: {id: bg, boundaryID: w, name: shop-abc12.build, displayName: build, type: TaskGroup, templateName: image, phase: Succeeded, startedAt: "2026-12-01T10:00:20Z", finishedAt: "2026-12-01T10:01:10Z", children: [b1, b0]}
+    b1: {id: b1, boundaryID: w, name: "shop-abc12.build(1:web.v2)", displayName: "build(1:web.v2)", type: Pod, templateName: image, phase: Succeeded, startedAt: "2026-12-01T10:00:20Z", finishedAt: "2026-12-01T10:00:50Z", children: [de]}
+    b0: {id: b0, boundaryID: w, name: "shop-abc12.build(0:api)", displayName: "build(0:api)", type: Pod, templateName: image, phase: Succeeded, startedAt: "2026-12-01T10:00:20Z", finishedAt: "2026-12-01T10:01:10Z", children: [de]}
+    # A template of steps: "[0]" hangs off it, "[1]" off the pods of "[0]".
+    te: {id: te, boundaryID: w, name: shop-abc12.tests, displayName: tests, type: Steps, templateName: tests, phase: Succeeded, startedAt: "2026-12-01T10:00:20Z", finishedAt: "2026-12-01T10:02:00Z", children: [t0], outboundNodes: [e1b]}
+    t0: {id: t0, boundaryID: te, name: "shop-abc12.tests[0]", displayName: "[0]", type: StepGroup, phase: Succeeded, startedAt: "2026-12-01T10:00:20Z", finishedAt: "2026-12-01T10:00:40Z", children: [un, li0, li1]}
+    un: {id: un, boundaryID: te, name: "shop-abc12.tests[0].unit", displayName: unit, type: Pod, templateName: go, phase: Succeeded, startedAt: "2026-12-01T10:00:21Z", finishedAt: "2026-12-01T10:00:40Z", children: [t1]}
+    # A loop in steps: items only, no node for the loop.
+    li0: {id: li0, boundaryID: te, name: "shop-abc12.tests[0].lint(0:go)", displayName: "lint(0:go)", type: Pod, templateName: lint, phase: Succeeded, startedAt: "2026-12-01T10:00:20Z", finishedAt: "2026-12-01T10:00:30Z", children: [t1]}
+    li1: {id: li1, boundaryID: te, name: "shop-abc12.tests[0].lint(1:ui)", displayName: "lint(1:ui)", type: Pod, templateName: lint, phase: Succeeded, startedAt: "2026-12-01T10:00:20Z", finishedAt: "2026-12-01T10:00:35Z", children: [t1]}
+    t1: {id: t1, boundaryID: te, name: "shop-abc12.tests[1]", displayName: "[1]", type: StepGroup, phase: Succeeded, startedAt: "2026-12-01T10:00:40Z", finishedAt: "2026-12-01T10:02:00Z", children: [e2]}
+    e2: {id: e2, boundaryID: te, name: "shop-abc12.tests[1].e2e", displayName: e2e, type: DAG, templateName: e2e, phase: Succeeded, startedAt: "2026-12-01T10:00:40Z", finishedAt: "2026-12-01T10:02:00Z", children: [e1a]}
+    e1a: {id: e1a, boundaryID: e2, name: "shop-abc12.tests[1].e2e.seed", displayName: seed, type: Pod, templateName: seed, phase: Succeeded, startedAt: "2026-12-01T10:00:40Z", finishedAt: "2026-12-01T10:01:00Z", children: [e1b]}
+    e1b: {id: e1b, boundaryID: e2, name: "shop-abc12.tests[1].e2e.browser", displayName: browser, type: Pod, templateName: browser, phase: Succeeded, startedAt: "2026-12-01T10:01:00Z", finishedAt: "2026-12-01T10:02:00Z", children: [de]}
+    de: {id: de, boundaryID: w, name: shop-abc12.deploy, displayName: deploy, type: Retry, templateName: helm, phase: Succeeded, startedAt: "2026-12-01T10:02:00Z", finishedAt: "2026-12-01T10:02:50Z", children: [d1, d0]}
+    d0: {id: d0, boundaryID: w, name: shop-abc12.deploy(0), displayName: deploy(0), type: Pod, templateName: helm, phase: Failed, message: "Error (exit code 1)", outputs: {exitCode: "1"}, startedAt: "2026-12-01T10:02:00Z", finishedAt: "2026-12-01T10:02:20Z"}
+    d1: {id: d1, boundaryID: w, name: shop-abc12.deploy(1), displayName: deploy(1), type: Pod, templateName: helm, phase: Succeeded, outputs: {exitCode: "0"}, startedAt: "2026-12-01T10:02:25Z", finishedAt: "2026-12-01T10:02:50Z", children: [ap]}
+    ap: {id: ap, boundaryID: w, name: shop-abc12.approve, displayName: approve, type: Suspend, templateName: approve, phase: Failed, startedAt: "2026-12-01T10:02:50Z", finishedAt: "2026-12-01T10:04:50Z", children: [pr]}
+    pr: {id: pr, boundaryID: w, name: shop-abc12.promote, displayName: promote, type: Skipped, templateName: helm, phase: Omitted, message: "omitted: depends condition not met", startedAt: "2026-12-01T10:04:50Z", finishedAt: "2026-12-01T10:04:50Z"}
+    ex: {id: ex, name: shop-abc12.onExit, displayName: shop-abc12.onExit, type: Pod, templateName: notify, phase: Succeeded, startedAt: "2026-12-01T10:04:50Z", finishedAt: "2026-12-01T10:05:00Z"}
+  phase: Failed
+  startedAt: "2026-12-01T10:00:00Z"
