@@ -145,6 +145,8 @@ export interface ArgoRun {
 export interface ArgoFlow {
   steps: ArgoFlowStep[]
   links: [string, string][]
+  /** Groups don't count and a loop is one step; withItems counts its items. */
+  count: { steps: number; withItems: number }
 }
 
 export interface ArgoFlowStep {
@@ -160,6 +162,7 @@ export interface ArgoFlowStep {
   finishedAt?: string
   cached?: boolean // its result came from the cache; no pod ran
   daemon?: boolean // it kept running while later steps used it
+  critical?: boolean // one of the steps that set how long the run took
   tries?: ArgoTry[]
 }
 

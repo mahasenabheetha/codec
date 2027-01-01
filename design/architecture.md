@@ -182,7 +182,8 @@ Budgets (measured with `scripts/perf.sh`, fixtures from
 typed ≤ 10 s, Go to file ≤ 100 ms per key, lint of 6,000 files ≤ 30 s;
 5 MB file shown ≤ 2 s, typing ≤ 16 ms per key; 500-document chart render
 ≤ 2 s; a 100k-line ECS log opened ≤ 1 s, a query or page ≤ 100 ms
-(3.1.0: 0.55 s, 3–27 ms). Results at 2.0: `docs/architecture.html#performance`. Mechanisms:
+(3.1.0: 0.55 s, 3–27 ms); a 2,000-node Argo run's status read ≤ 300 ms;
+a replay of 300 steps at 60 frames a second. Results at 2.0: `docs/architecture.html#performance`. Mechanisms:
 parallel document parsing (≥ 16 docs), windowed trees (> 300 rows)
 and lists (`VirtualList`, > 150 rows),
 outline trimming, background classification, schema downloads started
@@ -230,7 +231,8 @@ Files over 8 MB are not listed or read.
   (nodes in tree order with phase, times, exit code, message and each
   pod's name), for the Log viewer, and its `flow` for a replay (steps
   inside groups and loops with their tries, and which sibling waited for
-  which); nothing is kept.
+  which, the critical path and the step count); nothing is kept. A replay's
+  state at any second is a pure function of it (`replay/state.ts`).
   CI: `POST /ci/analyze` {path, params, overrides} → stages, jobs
   (steps, matrix, effective config with origins), edges, includes,
   problems; `/yaml/hover|definition|analyze` follow includes and

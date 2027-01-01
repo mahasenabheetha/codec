@@ -42,8 +42,12 @@ type FlowStep struct {
 	Daemon   bool      `json:"daemon,omitempty"` // it kept running while later steps used it
 	Tries    []Try     `json:"tries,omitempty"`  // in order; none when it has no pod or never ran
 
-	item  int // a loop item's index, -1 otherwise
-	order int // place in the status's own tree
+	// Critical: one of the steps that set how long the run took.
+	Critical bool `json:"critical,omitempty"`
+
+	item  int  // a loop item's index or a try's number, -1 otherwise
+	try   bool // one try of a group tried again
+	order int  // place in the status's own tree
 }
 
 // Try is one pod of a step: a step without retries has one.
@@ -62,6 +66,7 @@ type Flow struct {
 	Steps []FlowStep `json:"steps"`
 	// Links are pairs of sibling steps: the second waited for the first.
 	Links [][2]string `json:"links"`
+	Count StepCount   `json:"count"`
 }
 
 func holdsSteps(n *RunNode) bool { return n != nil && (n.Type == "Steps" || n.Type == "DAG") }
@@ -106,7 +111,9 @@ func flow(run *Run) Flow {
 	}
 	b.cutCycles()
 	b.sumUp()
-	return Flow{Steps: b.ordered(), Links: b.links()}
+	links, kids := b.links(), b.kids()
+	markCritical(kids, links)
+	return Flow{Steps: b.ordered(), Links: links, Count: countSteps(kids)}
 }
 
 // tries finds each Retry node's tries: its children named after it,
@@ -225,6 +232,7 @@ func (b *flowBuilder) place(n *RunNode, order int) {
 	if retry != nil {
 		s.Parent = b.stepID(retry)
 		s.item, _ = tryNumber(retry, n)
+		s.try = true
 	} else if loop, k, ok := loopItem(n); ok {
 		id := b.loops[loop]
 		if id == "" { // a Steps template's loop has no node of its own

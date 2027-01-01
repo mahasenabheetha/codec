@@ -10,6 +10,8 @@ All notable changes to codec are documented here. The format follows
 
 - **Workflow status** reads a big run as `kubectl get wf` prints it,
   with its step details compressed.
+- The **Steps** tab says how many steps a run has: groups don't count,
+  and a loop is one step, with its items counted apart.
 
 ### Fixed
 

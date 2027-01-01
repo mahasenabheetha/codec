@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Time codec on large inputs: a 10k-file repo, a 5 MB file, a chart
-# rendering 500 documents and a 100k-line log. Budgets: design/architecture.md ("Performance").
+# rendering 500 documents, a 100k-line log and a 2,000-node Argo run. Budgets: design/architecture.md ("Performance").
 #   scripts/perf.sh [dir]   fixtures go in dir (default: a temp folder)
 # Uses a throwaway settings folder; schemas download on first use.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 dir="${1:-$(mktemp -d)}"
-[[ -d "$dir/repo10k" && -f "$dir/logs/app.ndjson" ]] || go run ./scripts/perfgen "$dir"
+[[ -d "$dir/repo10k" && -f "$dir/logs/app.ndjson" && -f "$dir/argo/run.json" ]] || go run ./scripts/perfgen "$dir"
 now() { perl -MTime::HiRes=time -e 'printf "%d", time * 1000'; } # ms; macOS date has no %N
 path() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else echo "$1"; fi; }
 
@@ -66,3 +66,6 @@ echo "query       $(call POST "/api/v2/logs/$id/entries" '{"q":"level>=error htt
 echo "text        $(call POST "/api/v2/logs/$id/entries" '{"q":"\"request 4242\""}')"
 echo "fields      $(call POST "/api/v2/logs/$id/fields" '{"q":""}')"
 echo "groups      $(call POST "/api/v2/logs/$id/groups" '{"q":""}')"
+
+echo "== 2,000-node Argo run"
+for i in 1 2 3; do echo "status $i    $(call POST /api/v2/argo/status "@$(path "$dir/argo/run.json")")"; done

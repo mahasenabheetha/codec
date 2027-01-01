@@ -1,7 +1,7 @@
 // What a replay knows of a run, and what it only guesses.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { countSteps, fromLog, fromStatus } from './run.ts'
+import { fromLog, fromStatus } from './run.ts'
 
 const T = (s, frac = '') => `2026-12-01T10:${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}${frac}Z`
 const pod = (name, from, to, errors = 0) => ({ name, entries: 2, errors, warnings: 0, from, to, first: 0, firstError: errors ? 1 : -1 })
@@ -23,6 +23,7 @@ const run = {
       { id: 'n', name: 'promote', kind: 'step', phase: 'Omitted', startedAt: T(60), finishedAt: T(60) },
     ],
     links: [['b', 'd'], ['d', 'n']],
+    count: { steps: 3, withItems: 4 },
   },
 }
 const log = [
@@ -36,7 +37,7 @@ test('times count from the start; a step that never ran has none', () => {
   const by = Object.fromEntries(r.steps.map((s) => [s.id, s]))
   assert.deepEqual(by.b.kids, ['b0', 'b1'])
   assert.deepEqual([by.d.start, by.d.end, by.d.tries.length], [20, 60, 2])
-  assert.deepEqual([by.n.start, by.n.end, by.n.tries.length], [undefined, undefined, 0])
+  assert.deepEqual([by.n.start, by.n.end, by.n.passed, by.n.tries.length], [undefined, undefined, 60, 0])
 })
 
 test('the first log entry says about how long a pod waited', () => {
@@ -67,17 +68,13 @@ test('a run still going ends at the last thing known', () => {
   assert.deepEqual([r.steps[3].end, r.steps[3].tries[1].end, r.steps[3].tries[1].ok], [undefined, undefined, undefined])
 })
 
-test('steps, and steps with loop items', () => {
-  assert.deepEqual(countSteps(fromStatus(run)), { steps: 3, withItems: 4 })
-})
-
 test('from the log alone: no results, no links', () => {
   const r = fromLog([
     step('deploy', [pod('p3', T(26), T(29), 1), pod('p4', T(36), T(60))]),
     step('build', [pod('p1', T(6), T(20)), pod('p2', T(8), T(12))]),
     { ...pod('quiet'), pods: 1 }, // entries without a time
   ], 'shop')
-  assert.deepEqual([r.estimated, r.end, r.links.length], [true, 54, 0])
+  assert.deepEqual([r.estimated, r.end, r.links.length, r.count], [true, 54, 0, { steps: 2, withItems: 3 }])
   assert.deepEqual(r.steps.map((s) => [s.name, s.kind, s.start, s.tries.length]), [
     ['build', 'loop', 0, 0], ['build #1', 'step', 0, 1], ['build #2', 'step', 2, 1], ['deploy', 'step', 20, 2],
   ])

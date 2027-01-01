@@ -33,6 +33,9 @@ export interface ReplayStep {
   message?: string
   cached?: boolean
   daemon?: boolean
+  critical?: boolean
+  /** When Argo skipped or omitted it, for a step that never ran. */
+  passed?: number
   start?: number // undefined when it never ran
   end?: number // undefined while it runs
   kids: string[]
@@ -53,6 +56,8 @@ export interface ReplayRun {
   hasLog: boolean
   steps: ReplayStep[] // each after its parent
   links: [string, string][]
+  /** Steps as written, and with each loop item counted. */
+  count: { steps: number; withItems: number }
 }
 
 const ms = (s?: string) => (s ? Date.parse(s) : NaN)
@@ -97,14 +102,15 @@ export function fromStatus(run: ArgoRun, log: LogStep[] = []): ReplayRun {
     })
     const ran = s.phase !== 'Skipped' && s.phase !== 'Omitted'
     return {
-      id: s.id, name: s.name, parent: s.parent ?? '', kind: s.kind, hook: s.hook, template: s.template, phase: s.phase ?? '', message: s.message, cached: s.cached, daemon: s.daemon,
+      id: s.id, name: s.name, parent: s.parent ?? '', kind: s.kind, hook: s.hook, template: s.template, phase: s.phase ?? '', message: s.message, cached: s.cached, daemon: s.daemon, critical: s.critical,
+      passed: ran ? undefined : (at(s.startedAt) ?? at(s.finishedAt) ?? end),
       start: ran ? at(s.startedAt) : undefined, end: ran ? at(s.finishedAt) : undefined, kids: [], tries,
     }
   })
   nest(steps)
   return {
     name: run.name, phase: run.phase ?? '', message: run.message, origin: known(origin) ? origin : 0, end, live, estimated: false,
-    hasLog: logged.length > 0, steps, links: flow.links,
+    hasLog: logged.length > 0, steps, links: flow.links, count: flow.count,
   }
 }
 
@@ -140,26 +146,11 @@ export function fromLog(log: LogStep[], name = ''): ReplayRun | null {
   nest(ordered)
   return {
     name, phase: '', origin, end: timed.reduce((a, s) => Math.max(a, at(s.to)), 0), live: false, estimated: true, hasLog: true, steps: ordered, links: [],
+    count: { steps: tops.length, withItems: ordered.filter((s) => s.kind !== 'loop').length },
   }
 }
 
 function nest(steps: ReplayStep[]) {
   const by = new Map(steps.map((s) => [s.id, s]))
   for (const s of steps) by.get(s.parent)?.kids.push(s.id)
-}
-
-/** How many steps the workflow has, and with each loop item counted. */
-export function countSteps(run: ReplayRun) {
-  const loops = new Set(run.steps.filter((s) => s.kind === 'loop' || s.kind === 'retry').map((s) => s.id))
-  const by = new Map(run.steps.map((s) => [s.id, s]))
-  let steps = 0
-  let withItems = 0
-  for (const s of run.steps) {
-    if (s.kids.length && s.kind !== 'loop') continue // a group is its steps
-    let inLoop = false
-    for (let p = by.get(s.parent); p; p = by.get(p.parent)) inLoop ||= loops.has(p.id)
-    if (!inLoop) steps++ // a loop counts as the one step it was written as
-    if (s.kind !== 'loop' || !s.kids.length) withItems++
-  }
-  return { steps, withItems }
 }

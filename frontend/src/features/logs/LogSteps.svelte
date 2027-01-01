@@ -132,15 +132,21 @@
   const stats = $derived.by((): Stat[] =>
     run
       ? [
-          { label: 'Succeeded', n: pods.filter((n) => n.phase === 'Succeeded').length, tone: 'ok' },
-          { label: 'Failed', n: pods.filter((n) => failed(n.phase)).length, tone: 'err' },
-          { label: 'Skipped', n: pods.filter((n) => skipped(n.phase)).length, tone: 'neutral' },
+          { label: 'Pods succeeded', n: pods.filter((n) => n.phase === 'Succeeded').length, tone: 'ok' },
+          { label: 'Pods failed', n: pods.filter((n) => failed(n.phase)).length, tone: 'err' },
+          { label: 'Pods skipped', n: pods.filter((n) => skipped(n.phase)).length, tone: 'neutral' },
         ]
       : [
           { label: 'With errors', n: steps.filter((st) => st.errors > 0).length, tone: 'err' },
           { label: 'Clean', n: steps.filter((st) => st.errors === 0).length, tone: 'ok' },
         ],
   )
+  // The run's size, as the tab and a replay count it: a loop is one step.
+  const size = $derived.by(() => {
+    if (!run) return ''
+    const { steps: n, withItems: all } = run.flow.count
+    return `${count(n)} ${n === 1 ? 'step' : 'steps'}${all > n ? `, ${count(all)} with loop items` : ''}`
+  })
   const statOf = $derived(Math.max(run ? pods.length : steps.length, 1))
   const runTone = $derived(run ? (failed(run.phase) ? 'err' : run.phase === 'Succeeded' ? 'ok' : 'info') : undefined)
   const RunIcon = $derived(runTone === 'err' ? CircleX : runTone === 'ok' ? CircleCheck : runTone ? LoaderCircle : WorkflowIcon)
@@ -209,6 +215,7 @@
           <span class="cap">Run phase</span>
           <span class="big {runTone}">{run.phase ?? 'Unknown'}</span>
           <span class="sub" title={run.message}>{run.name}{run.startedAt ? ` · took ${took(run.startedAt, run.finishedAt)}` : ''}</span>
+          <span class="sub">{size}</span>
         {:else}
           <span class="cap">{s?.workflows?.length ? 'Workflow' : 'Steps'}</span>
           <span class="big">{count(steps.length)} {steps.length === 1 ? 'step' : 'steps'}</span>

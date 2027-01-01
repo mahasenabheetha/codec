@@ -632,7 +632,7 @@
         label="Views"
         options={[
           { value: 'entries', label: 'Entries', icon: List, count: viewer.total },
-          ...(s.steps?.length || viewer.status ? [{ value: 'steps' as const, label: 'Steps', icon: Workflow, count: viewer.status ? viewer.status.run.nodes.filter((n) => n.type === 'Pod').length : s.steps!.length }] : []),
+          ...(s.steps?.length || viewer.status ? [{ value: 'steps' as const, label: 'Steps', icon: Workflow, count: viewer.status ? viewer.status.run.flow.count.steps : s.steps!.length }] : []),
           { value: 'errors', label: 'Errors', icon: CircleX, count: s.groups },
           { value: 'fields', label: 'Fields', icon: Tag },
           { value: 'pins', label: 'Pins', icon: PinIcon, count: viewer.pins.length },

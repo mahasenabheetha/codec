@@ -146,6 +146,82 @@ rel(0) > rel(1)
 	}
 }
 
+// critical names the critical steps, in the timeline's order.
+func critical(f Flow) string {
+	var out []string
+	for _, s := range f.Steps {
+		if s.Critical {
+			out = append(out, s.Name)
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+func TestCriticalPath(t *testing.T) {
+	nested, err := os.ReadFile("testdata/status-nested.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(from, to string) string {
+		s := `type: Pod, phase: Succeeded, startedAt: "2026-12-01T10:` + from + `Z"`
+		if to != "" {
+			s += `, finishedAt: "2026-12-01T10:` + to + `Z"`
+		}
+		return s
+	}
+	node := func(name, times, more string) string {
+		return fmt.Sprintf("  %s: {id: %s, boundaryID: w, name: \"w.%s\", displayName: \"%s\", %s%s}\n", name[:1], name[:1], name, name, times, more)
+	}
+	tests := map[string]struct {
+		in, want string
+		count    StepCount
+	}{
+		// By hand: the exit handler waited for approve (to 4:50), that for
+		// deploy (2:50), that for tests (2:00) and not build (1:10), that
+		// for checkout. Inside tests, e2e waited for unit (0:40), not lint.
+		"nested": {string(nested), "checkout tests unit e2e seed browser deploy approve shop-abc12.onExit", StepCount{10, 12}},
+		// b ended after a, so c waited for b.
+		"the later of two": {"nodes:\n  w: {id: w, name: w, type: DAG, children: [a, b]}\n" +
+			node("a", at("00:00", "00:30"), ", children: [c]") + node("b", at("00:00", "00:31"), ", children: [c]") + node("c", at("00:31", "00:40"), ""), "b c", StepCount{3, 3}},
+		// The run ended with b, though c hangs off a and ran too.
+		"a branch that ended first": {"nodes:\n  w: {id: w, name: w, type: DAG, children: [a, b]}\n" +
+			node("a", at("00:00", "00:10"), ", children: [c]") + node("b", at("00:00", "00:50"), "") + node("c", at("00:10", "00:20"), ""), "b", StepCount{3, 3}},
+		"still running": {"nodes:\n  w: {id: w, name: w, type: DAG, phase: Running, children: [a]}\n" +
+			node("a", at("00:00", "00:10"), ", children: [b, c]") + node("b", at("00:10", ""), "") + node("c", at("00:10", "00:20"), ""), "a b", StepCount{3, 3}},
+		// A daemon outlives the steps that use it: its end held nothing up.
+		"a daemon": {"nodes:\n  w: {id: w, name: w, type: DAG, children: [a, b]}\n" +
+			node("a", at("00:00", "00:59"), ", daemoned: true, children: [c]") + node("b", at("00:00", "00:20"), ", children: [c]") +
+			node("c", at("00:20", "00:59"), "") + node("d", at("00:59", "01:00"), ""), "d", StepCount{4, 4}},
+		// Two tries of a group: only the last one's steps count, and the
+		// second try waited for the first.
+		"a group tried again": {"nodes:\n  w: {id: w, name: w, type: DAG, children: [r]}\n" +
+			"  r: {id: r, boundaryID: w, name: w.rel, displayName: rel, type: Retry, startedAt: \"2026-12-01T10:00:00Z\", finishedAt: \"2026-12-01T10:00:50Z\", phase: Succeeded, children: [s, t]}\n" +
+			"  s: {id: s, boundaryID: w, name: w.rel(0), displayName: rel(0), type: DAG, phase: Failed, startedAt: \"2026-12-01T10:00:00Z\", finishedAt: \"2026-12-01T10:00:20Z\", children: [a]}\n" +
+			"  t: {id: t, boundaryID: w, name: w.rel(1), displayName: rel(1), type: DAG, phase: Succeeded, startedAt: \"2026-12-01T10:00:21Z\", finishedAt: \"2026-12-01T10:00:50Z\", children: [b]}\n" +
+			"  a: {id: a, boundaryID: s, name: w.rel(0).a, displayName: a, " + at("00:00", "00:20") + "}\n" +
+			"  b: {id: b, boundaryID: t, name: w.rel(1).b, displayName: b, " + at("00:21", "00:50") + "}\n", "rel rel(0) a rel(1) b", StepCount{1, 1}},
+		// One at a time: the last item waited for the one before it.
+		"a loop with few places": {"nodes:\n  w: {id: w, name: w, type: DAG, children: [l]}\n  l: {id: l, boundaryID: w, name: w.l, displayName: l, type: TaskGroup, startedAt: \"2026-12-01T10:00:00Z\", finishedAt: \"2026-12-01T10:00:30Z\", children: [x, y, z]}\n" +
+			"  x: {id: x, boundaryID: w, name: \"w.l(0:a)\", displayName: \"l(0:a)\", " + at("00:00", "00:12") + "}\n" +
+			"  y: {id: y, boundaryID: w, name: \"w.l(1:b)\", displayName: \"l(1:b)\", " + at("00:00", "00:10") + "}\n" +
+			"  z: {id: z, boundaryID: w, name: \"w.l(2:c)\", displayName: \"l(2:c)\", " + at("00:12", "00:30") + "}\n", "l l(0:a) l(2:c)", StepCount{1, 3}},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			r, err := ReadStatus([]byte(tt.in))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := critical(r.Flow); got != tt.want {
+				t.Errorf("critical: %s\nwant: %s", got, tt.want)
+			}
+			if r.Flow.Count != tt.count {
+				t.Errorf("count %+v, want %+v", r.Flow.Count, tt.count)
+			}
+		})
+	}
+}
+
 func TestFlowLoopTimes(t *testing.T) {
 	data, _ := os.ReadFile("testdata/status-nested.yaml")
 	r, err := ReadStatus(data)
