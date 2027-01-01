@@ -44,6 +44,7 @@
     type ArgoAnalysis,
     type ArgoApp,
     type ArgoPart,
+    type ArgoRun,
     type ArgoScope,
     type ArgoSource,
     type ArgoValue,
@@ -52,9 +53,10 @@
   import { helmNav } from '../helm/helm.svelte'
   import { layout } from '../../lib/stores/layout.svelte'
   import { logTabs } from '../logs/viewer.svelte'
-  import { findInLog, runFit, runOf, type RunOf } from '../logs/steps'
+  import { findInLog, runOf, type RunOf } from '../logs/steps'
   import { term } from '../logs/terms'
   import { formatSpan } from '../logs/format'
+  import { WorkflowRuns } from './runs.svelte'
   import ProblemItem from '../lint/ProblemItem.svelte'
 
   // A workflow as it would run: pick a workflow, set its parameters,
@@ -67,9 +69,10 @@
     reload?: number // bump to analyze again (files changed)
     onopen: (s: ArgoSource) => void
     onstatus?: (text: string) => void
+    runs?: WorkflowRuns // shared with the view's Replay
   }
 
-  let { source, focus, reload = 0, onopen, onstatus }: Props = $props()
+  let { source, focus, reload = 0, onopen, onstatus, runs: given }: Props = $props()
   // Ids unique to this instance: several are mounted at once (tabs stay
   // mounted), and a label must point at its own field (3.10.2).
   const uid = $props.id()
@@ -172,25 +175,16 @@
   })
 
   // A run of this workflow, from a Log viewer tab with its status: the
-  // graph is coloured by how each step went. The tab whose run has the
-  // most of this workflow's step names is picked; another can be chosen.
-  const runs = $derived(logTabs.list.filter((v) => v.status).map((v) => ({ viewer: v, run: v.status!.run })))
-  let runPick = $state<number | null>(null) // a tab's key; null: the best fit
-  const runChoice = $derived.by(() => {
-    if (!runs.length || !result) return null
-    if (runPick === 0) return null // "none"
-    const picked = runs.find((r) => r.viewer.key === runPick)
-    if (picked) return picked
-    const names = result.nodes.map((n) => n.name)
-    let best = null
-    let fit = 0
-    for (const r of runs) {
-      const f = runFit(r.run, names)
-      if (f > fit) [best, fit] = [r, f]
-    }
-    return best
+  // graph is coloured by how each step went.
+  const own = new WorkflowRuns()
+  const runs = $derived(given ?? own)
+  $effect(() => {
+    runs.result = result
   })
-  const ran = (n: ArgoNode): RunOf | undefined => (runChoice ? runOf(runChoice.run, n.name) : undefined)
+  const runChoice = $derived(runs.coloured)
+  // A run calls its entrypoint by its own name, and the exit handler after it.
+  const nameIn = (run: ArgoRun, n: ArgoNode) => (n.id === result?.roots[0] ? run.name : n.id === result?.roots[1] ? `${run.name}.onExit` : n.name)
+  const ran = (n: ArgoNode): RunOf | undefined => (runChoice ? runOf(runChoice.run, nameIn(runChoice.run, n)) : undefined)
   const statusOf = (r: RunOf | undefined) => {
     if (!r) return runChoice ? ('never' as const) : undefined
     if (r.phase === 'Failed' || r.phase === 'Error') return 'failed' as const
@@ -494,12 +488,12 @@
             <button type="button" class="crumb" class:current={t.id === containerId} onclick={() => openContainer(t.id)}>{t.name}</button>
           {/each}
           {#if loading}<span class="muted">Resolving…</span>{/if}
-          {#if runs.length}
+          {#if runs.all.length}
             <span class="end runpick">
               <label for="{uid}-run">Coloured by the run</label>
-              <select id="{uid}-run" value={runPick ?? -1} title={runChoice ? `From the Log viewer tab ${runChoice.viewer.title}` : undefined} onchange={(e) => (runPick = +e.currentTarget.value < 0 ? null : +e.currentTarget.value)}>
-                <option value={-1}>Best fit{runChoice && runPick === null ? `: ${runChoice.run.name}` : ''}</option>
-                {#each runs as r (r.viewer.key)}<option value={r.viewer.key}>{r.run.name} ({r.run.phase ?? '?'}) · {r.viewer.title}</option>{/each}
+              <select id="{uid}-run" value={runs.pick ?? -1} title={runChoice ? `From the Log viewer tab ${runChoice.viewer.title}` : undefined} onchange={(e) => (runs.pick = +e.currentTarget.value < 0 ? null : +e.currentTarget.value)}>
+                <option value={-1}>Best fit{runChoice && runs.pick === null ? `: ${runChoice.run.name}` : ''}</option>
+                {#each runs.all as r (r.viewer.key)}<option value={r.viewer.key}>{r.run.name} ({r.run.phase ?? '?'}) · {r.viewer.title}</option>{/each}
                 <option value={0}>None</option>
               </select>
             </span>

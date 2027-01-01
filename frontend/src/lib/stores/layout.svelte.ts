@@ -29,6 +29,8 @@ class Layout {
   shortcutsOpen = $state(false)
 
   /** Status-bar message owned by the active tool. */
+  /** What the lens view in front shows just now, in place of its usual line. */
+  lensNote = $state('')
   status = $state<{ text: string; tone: StatusTone }>({ text: '', tone: 'neutral' })
 
   get railCollapsed() {

@@ -31,6 +31,9 @@ All notable changes to codec are documented here. The format follows
   - **A run still going** plays up to its last update, and **Update
     status…** takes a newer one. With several runs loaded, the run's name
     (or `R`) changes between them.
+  - **In the Argo view** too: **Workflow** and **Replay** in its header.
+    It plays the run from the Log viewer that fits the workflow best, or
+    one given there, and each step links to its template.
 - The **Steps** tab says how many steps a run has: groups don't count,
   and a loop is one step, with its items counted apart.
 
@@ -38,6 +41,8 @@ All notable changes to codec are documented here. The format follows
 
 - JSON on one long line no longer keeps codec busy: a 130 KB workflow
   status that wasn't read after 15 seconds now takes well under one.
+- The **Argo view** coloured by a run no longer says that the entrypoint
+  and the exit handler didn't run.
 - The columns of the **Steps** table line up with their headings, and a
   step's type no longer hides its name.
 - Files saved with Windows PowerShell's `>` (UTF-16) open in **Workflow
@@ -49,6 +54,7 @@ All notable changes to codec are documented here. The format follows
 
 ### Changed
 
+- The **Argo view** is in Argo's own colour, as its tab is.
 - Mermaid 13 draws the diagrams. codec now runs it at its stricter
   security level with images in labels off.
 

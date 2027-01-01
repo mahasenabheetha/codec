@@ -4,11 +4,14 @@
   import FileUp from '@lucide/svelte/icons/file-up'
   import History from '@lucide/svelte/icons/history'
   import Info from '@lucide/svelte/icons/info'
+  import type { Snippet } from 'svelte'
   import Button from '../../lib/components/Button.svelte'
   import Tile from '../../lib/components/Tile.svelte'
   import { toast } from '../../lib/stores/toast.svelte'
   import { readText } from '../../lib/utils/readtext'
   import Command from './Command.svelte'
+  import type { RunChoice } from './RunPicker.svelte'
+  import { stateLook } from './states'
   import StatusProblem from './StatusProblem.svelte'
 
   // Replay with no run: how to get a run's status, and where to give it.
@@ -17,15 +20,19 @@
   interface Props {
     /** The run to get, when a log beside it names it. */
     workflow?: string
-    /** A log is open already: the status joins it. */
-    withLog: boolean
+    /** What becomes of the log, which depends on the host. */
+    hint: Snippet
+    /** Runs already loaded that can be played instead. */
+    loaded?: RunChoice[]
+    onpick?: (key: number) => void
     reading: boolean
     problem: { title: string; detail: string; name: string } | null
     /** '' takes the last one's problem away. */
     onread: (text: string, name?: string) => void
   }
 
-  let { workflow, withLog, reading, problem, onread }: Props = $props()
+  let { workflow, hint, loaded = [], onpick, reading, problem, onread }: Props = $props()
+  const uid = $props.id() // several can be mounted, each in its tab
 
   let text = $state('')
   let picker = $state<HTMLInputElement>()
@@ -79,24 +86,37 @@
         <p>See what ran when, what ran side by side, and where it failed or slowed down.</p>
       </div>
     </header>
+    {#if loaded.length}
+      <div class="card">
+        <h3>Loaded in the Log viewer</h3>
+        <div class="runs">
+          {#each loaded as r (r.key)}
+            {@const look = stateLook[r.state]}
+            <button type="button" class="run" style:--st={look.colour} onclick={() => onpick?.(r.key)}>
+              <look.icon size={14} /><span class="name">{r.name}</span><span class="sub">{r.sub}</span>
+            </button>
+          {/each}
+        </div>
+      </div>
+    {/if}
     <div class="card">
       <h3>1. Get the run's status</h3>
       <p>Run this where you can reach the cluster; codec itself never connects. For a long run, add <code>&gt; run.yaml</code> and choose that file.</p>
       <Command text="argo get {workflow ?? '<workflow>'} -n <namespace> -o yaml" />
     </div>
     <div class="card">
-      <h3><label for="replay-status">2. Give it to codec</label></h3>
+      <h3><label for="{uid}-status">2. Give it to codec</label></h3>
       <textarea
-        id="replay-status"
+        id="{uid}-status"
         rows="6"
         spellcheck="false"
         placeholder="Paste the result here, or drop the file"
         aria-invalid={!!problem}
-        aria-describedby={problem ? 'replay-problem' : undefined}
+        aria-describedby={problem ? `${uid}-problem` : undefined}
         bind:value={text}
         {oninput}
       ></textarea>
-      {#if problem}<StatusProblem id="replay-problem" {...problem} />{/if}
+      {#if problem}<StatusProblem id="{uid}-problem" {...problem} />{/if}
       <div class="row">
         <Button variant="primary" icon={ClipboardPaste} onclick={paste} disabled={reading}>Paste</Button>
         <Button icon={FileUp} tone="open" onclick={() => picker?.click()} disabled={reading}>Choose file…</Button>
@@ -107,8 +127,7 @@
     </div>
     <p class="hint">
       <Info size={14} />
-      {#if withLog}<span>Your log stays: the status says when each step ran and how it ended, and the log what it printed.</span>
-      {:else}<span>Have the log too? Add it with <b>Add log…</b> above, before or after, and each step shows what it printed.</span>{/if}
+      <span>{@render hint()}</span>
     </p>
   </div>
 </section>
@@ -201,7 +220,44 @@
     margin-top: 2px;
     color: var(--info);
   }
-  b {
+  .runs {
+    display: flex;
+    flex-direction: column;
+    max-height: 200px;
+    overflow: auto;
+  }
+  .run {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    min-height: var(--control-h);
+    padding: 0 var(--s-2);
+    font-size: var(--fs-sm);
+    text-align: left;
+    color: var(--fg-0);
+    background: none;
+    border: none;
+    border-radius: var(--r-md);
+  }
+  .run:hover {
+    background: var(--bg-3);
+  }
+  .run > :global(svg) {
+    flex: none;
+    color: var(--st);
+  }
+  .name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+  }
+  .sub {
+    color: var(--fg-1);
+  }
+  .hint :global(b) {
     font-weight: var(--fw-semibold);
     color: var(--fg-0);
   }

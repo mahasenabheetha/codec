@@ -25,10 +25,13 @@
     try {
       text = await navigator.clipboard.readText()
     } catch {
-      toast('The clipboard can\'t be read here: use Paste… at the top, then Add to this tab', 'warn')
+      toast('The clipboard can\'t be read here: save the log to a file and add that', 'warn')
       return
     }
-    if (text.trim()) logTabs.paste(text, true)
+    if (text.trim()) {
+      logTabs.select(viewer) // the Argo view may show a run of another tab
+      logTabs.paste(text, true)
+    }
     else toast('There is no text on the clipboard', 'warn')
   }
 </script>

@@ -666,7 +666,9 @@
       {:else if viewer.tab === 'replay' && viewer.status}
         <LogReplay {active} onshow={() => (viewer.tab = 'entries')} />
       {:else if viewer.tab === 'replay'}
-        <LoadRun withLog workflow={s.workflows?.length === 1 ? s.workflows[0] : undefined} reading={viewer.reading} problem={viewer.problem} onread={(t, name) => viewer.readStatus(t, name)} />
+        <LoadRun workflow={s.workflows?.length === 1 ? s.workflows[0] : undefined} reading={viewer.reading} problem={viewer.problem} onread={(t, name) => viewer.readStatus(t, name)}>
+          {#snippet hint()}Your log stays: the status says when each step ran and how it ended, and the log what it printed.{/snippet}
+        </LoadRun>
       {:else if viewer.tab === 'errors'}
         <LogGroups onjump={jump} onshow={() => (viewer.tab = 'entries')} />
       {:else if viewer.tab === 'fields'}

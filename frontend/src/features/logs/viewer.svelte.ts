@@ -759,6 +759,25 @@ class LogTabs extends WorkTabs<LogViewer> {
     if (text !== undefined) v.replay(text, name)
   }
 
+  /** Take in a run whose status was read elsewhere (the Argo view),
+   *  without leaving the tab in front: it updates that run if it is here,
+   *  joins its log if that is, or gets a tab. Returns the tab it is in. */
+  adopt(v: LogViewer): LogViewer {
+    const { name, namespace } = v.status!.run
+    const home =
+      (name && this.list.find((x) => x.status?.run.name === name && x.status.run.namespace === namespace)) ||
+      (name && this.list.find((x) => !x.status && x.opened?.summary.workflows?.length === 1 && x.opened.summary.workflows[0] === name))
+    if (home) {
+      home.status = v.status
+      home.problem = null
+      return home
+    }
+    v.tab = 'replay'
+    this.list = [...this.list, v]
+    this.current ??= v
+    return v
+  }
+
   /** A closed tab lets the server go of its log. */
   protected closed(v: LogViewer) {
     v.close()

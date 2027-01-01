@@ -1,3 +1,10 @@
+<script lang="ts" module>
+  import type { ReplayStep } from './run'
+
+  /** Where a step's template is written, to open it there. */
+  export type TemplateOf = (s: ReplayStep) => { text: string; open: () => void } | undefined
+</script>
+
 <script lang="ts">
   import { untrack, type Snippet } from 'svelte'
   import Activity from '@lucide/svelte/icons/activity'
@@ -41,9 +48,11 @@
     choices: () => RunChoice[]
     onchoose: (key: number) => void
     onother: () => void
+    /** Where the workflow is open beside it. */
+    template?: TemplateOf
   }
 
-  let { run, player, active, read, onshow, nolog, choices, onchoose, onother }: Props = $props()
+  let { run, player, active, read, onshow, nolog, choices, onchoose, onother, template }: Props = $props()
   let choosing = $state(false)
 
   const tl = $derived(timeline(run))
@@ -159,7 +168,7 @@
   <Timeline {run} {player} {tl} {states} shown={path ? undefined : step?.id} critical={onPath?.steps} {only} onseek={seek} />
 {/snippet}
 {#snippet panel()}
-  {#if step}<StepPanel {run} {player} {step} {path} {states} {read} {onshow} {nolog} />{/if}
+  {#if step}<StepPanel {run} {player} {step} {path} {states} {read} {onshow} {nolog} {template} />{/if}
 {/snippet}
 
 {#snippet deck()}

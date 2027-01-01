@@ -52,7 +52,9 @@
   {/if}
   <div class="main">
     {#if !viewer.status}
-      <LoadRun withLog={false} reading={viewer.reading} problem={viewer.problem} onread={(t, name) => viewer.readStatus(t, name)} />
+      <LoadRun reading={viewer.reading} problem={viewer.problem} onread={(t, name) => viewer.readStatus(t, name)}>
+        {#snippet hint()}Have the log too? Add it with <b>Add log…</b> above, before or after, and each step shows what it printed.{/snippet}
+      </LoadRun>
     {:else if view === 'steps'}
       <LogSteps onjump={() => {}} onshow={() => {}} />
     {:else}

@@ -3,21 +3,32 @@
   import { Player } from '../replay/player.svelte'
 
   // A run's player lasts as long as its status does.
-  const players = new WeakMap<ArgoRun, Player>()
+  const own = new WeakMap<ArgoRun, Player>()
 </script>
 
 <script lang="ts">
   import { logEntries } from '../../lib/api/logs'
-  import Replay from '../replay/Replay.svelte'
+  import Replay, { type TemplateOf } from '../replay/Replay.svelte'
   import { fromStatus, type ReplayTry } from '../replay/run'
   import { toLines, type TryLog } from '../replay/view'
-  import { runText, runState } from '../replay/view'
   import NoLog from './NoLog.svelte'
+  import { runChoices } from './runs'
   import { term } from './terms'
-  import { logTabs, useViewer } from './viewer.svelte'
+  import { logTabs, useViewer, type LogViewer } from './viewer.svelte'
 
   // The run's status and this log, played back together (features/replay).
-  let { active, onshow }: { active: boolean; onshow: () => void } = $props()
+  // The Argo view plays it too: there another run is chosen in place, and
+  // the player is its own, so that only the one in view does any work.
+  interface Props {
+    active: boolean
+    /** The step's entries are asked for in the log. */
+    onshow: () => void
+    onchoose?: (v: LogViewer) => void
+    onother?: () => void
+    players?: WeakMap<ArgoRun, Player>
+    template?: TemplateOf
+  }
+  let { active, onshow, onchoose = choose, onother = () => logTabs.openRun(), players = own, template }: Props = $props()
   const viewer = useViewer()
 
   const status = $derived(viewer.status!.run)
@@ -43,16 +54,7 @@
     })
   }
 
-  // Every run loaded, in any tab, this one among them.
-  const choices = () =>
-    logTabs.list.flatMap((v) => {
-      if (!v.status) return []
-      const r = v === viewer ? run : fromStatus(v.status.run, v.opened?.summary.steps)
-      return [{ key: v.key, name: r.name || v.status.name, sub: runText(r), state: runState(r), on: v === viewer }]
-    })
-  function choose(key: number) {
-    const v = logTabs.list.find((x) => x.key === key)
-    if (!v) return
+  function choose(v: LogViewer) {
     v.tab = 'replay'
     logTabs.select(v)
   }
@@ -79,7 +81,10 @@
 
 {#snippet nolog()}<NoLog />{/snippet}
 
-<Replay {run} {player} {active} {read} {nolog} {choices} onchoose={choose} onother={() => logTabs.openRun()} onshow={(sources) => {
+<Replay {run} {player} {active} {read} {nolog} {template} choices={() => runChoices(viewer)} onchoose={(key) => {
+  const v = logTabs.list.find((x) => x.key === key)
+  if (v) onchoose(v)
+}} {onother} onshow={(sources) => {
   viewer.follow(query(sources))
   onshow()
 }} />

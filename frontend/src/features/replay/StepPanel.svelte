@@ -7,6 +7,7 @@
   import IconButton from '../../lib/components/IconButton.svelte'
   import VirtualList from '../../lib/components/VirtualList.svelte'
   import { copyText } from '../../lib/utils/clipboard'
+  import type { TemplateOf } from './Replay.svelte'
   import type { Player } from './player.svelte'
   import type { ReplayRun, ReplayStep, ReplayTry } from './run'
   import type { Now } from './state'
@@ -27,9 +28,10 @@
     read: (t: ReplayTry) => Promise<TryLog>
     onshow: (sources: string[]) => void
     nolog: Snippet
+    template?: TemplateOf
   }
 
-  let { run, player, step, path, states, read, onshow, nolog }: Props = $props()
+  let { run, player, step, path, states, read, onshow, nolog, template }: Props = $props()
 
   const t = $derived(player.t)
   const now = $derived(states.get(step.id)!)
@@ -42,6 +44,7 @@
     title?: string
     copy?: boolean // Argo's own words: mono, with a copy button after
   }
+  const written = $derived(path ? undefined : template?.(step))
   const facts = $derived.by((): Fact[] => {
     const out: Fact[] = []
     const add = (k: string, v: string, title?: string) => out.push({ k, v, title })
@@ -145,6 +148,10 @@
           {#if f.copy}<IconButton size="sm" icon={Copy} label="Copy the message" tone="copy" onclick={() => copyText(f.v, 'The message')} />{/if}
         </dd>
       {/each}
+      {#if written}
+        <dt>Template</dt>
+        <dd><button type="button" class="link" title="Open where it is written" onclick={written.open}>{written.text}</button></dd>
+      {/if}
     </dl>
     {#if path || step.kids.length}
       <div class="items" role="group" aria-label={path ? 'Critical path' : `Steps of ${step.name}`}>
@@ -290,6 +297,20 @@
   .mono {
     font-family: var(--font-mono);
     white-space: nowrap;
+  }
+  .link {
+    min-width: 0;
+    padding: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+    color: var(--accent);
+    background: none;
+    border: none;
+  }
+  .link:hover {
+    text-decoration: underline;
   }
   .counts {
     display: flex;
