@@ -1,7 +1,7 @@
 // The run as a graph.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { criticalOf, drawnFor, graphOf, linkKey, nodeText } from './graph.ts'
+import { criticalOf, graphOf, linkKey, nodeText } from './graph.ts'
 
 const step = (id, start, end, more = {}) => ({ id, name: id, parent: '', kind: 'step', kids: [], tries: [{ start, end, ok: true, phase: 'Succeeded', sources: [], errors: 0 }], phase: 'Succeeded', start, end, ...more })
 const run = {
@@ -15,20 +15,37 @@ const run = {
 }
 const pairs = (g) => g.edges.map((e) => `${e.from}>${e.to}${e.hidden ? ' hidden' : ''}`)
 
-test('an open group is a box, a folded one a node, a loop always a node', () => {
-  const open = graphOf(run, () => true)
-  assert.deepEqual(open.boxes.map((b) => b.id), ['g'])
-  assert.deepEqual(open.nodes.map((n) => [n.id, n.box]), [['a', undefined], ['g1', 'g'], ['g2', 'g'], ['l', undefined], ['end', undefined]])
+test('an open group is a box, a folded one a node, an open loop a box of items', () => {
+  const open = graphOf(run, () => 'all')
+  assert.deepEqual(open.boxes.map((b) => [b.id, b.items?.as, b.items?.ids]), [['g', undefined, undefined], ['l', 'cells', ['l0', 'l1']]])
+  assert.deepEqual(open.nodes.map((n) => [n.id, n.box]), [['a', undefined], ['g1', 'g'], ['g2', 'g'], ['end', undefined]])
+  assert.deepEqual([...open.itemIn], [['l0', 'l'], ['l1', 'l']])
   assert.deepEqual(pairs(open), ['a>g', 'g>l', 'a>l', 'g1>g2', 'l>end hidden'])
-  const shut = graphOf(run, () => false)
-  assert.deepEqual(shut.nodes.map((n) => [n.label, !!n.folded]), [['a', false], ['g (2)', true], ['l ×2', false], ['end', false]])
+  const shut = graphOf(run, () => 'shut')
+  assert.deepEqual(shut.nodes.map((n) => [n.label, !!n.folded]), [['a', false], ['g (2)', true], ['l ×2', true], ['end', false]])
   assert.deepEqual(pairs(shut), ['a>g', 'g>l', 'a>l', 'l>end hidden'])
-  assert.deepEqual([drawnFor(run, open, 'g2'), drawnFor(run, shut, 'g2'), drawnFor(run, open, 'l1'), drawnFor(run, open, null)], ['g2', 'g', 'l', null])
+})
+
+test('failures are rows, very many of them cells', () => {
+  const ids = (n) => Array.from({ length: n }, (_, i) => 'x' + i)
+  const of = (bad) => graphOf({ ...run, links: [], steps: [step('m', 0, 9, { kind: 'loop', kids: ids(60), bad: ids(bad) })] }, () => 'bad').boxes[0].items
+  assert.deepEqual([of(3).as, of(3).ids.length, of(3).others, of(3).cols], ['rows', 3, 57, 1])
+  assert.deepEqual([of(30).as, of(30).ids.length, of(30).others], ['cells', 60, 0])
+})
+
+test('a group in a group is a node that opens on its own', () => {
+  const deep = { ...run, links: [['a', 'o'], ['i1', 'i2']], steps: [
+    step('a', 0, 1), step('o', 1, 9, { kind: 'group', kids: ['i'], tries: [] }), step('i', 1, 9, { kind: 'group', parent: 'o', kids: ['i1', 'i2'], tries: [] }), step('i1', 1, 2, { parent: 'i' }), step('i2', 2, 9, { parent: 'i' }),
+  ] }
+  const all = graphOf(deep, () => 'all')
+  assert.deepEqual(all.nodes.map((n) => [n.id, !!n.inner]), [['a', false], ['i', true]])
+  const own = graphOf(deep, () => 'all', 'i')
+  assert.deepEqual([own.nodes.map((n) => n.id), own.boxes, pairs(own)], [['i1', 'i2'], [], ['i1>i2']])
 })
 
 test('a hook with no link stands after the step that had last started', () => {
   const r = { ...run, links: [['a', 'b']], steps: [step('a', 0, 10), step('b', 10, 50), step('h', 20, 30, { hook: 'hook' })] }
-  assert.deepEqual(pairs(graphOf(r, () => true)), ['a>b', 'b>h hidden'])
+  assert.deepEqual(pairs(graphOf(r, () => 'all')), ['a>b', 'b>h hidden'])
 })
 
 test('the critical path goes along the link each step waited for', () => {

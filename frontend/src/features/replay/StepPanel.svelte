@@ -1,15 +1,17 @@
 <script lang="ts">
+  import Activity from '@lucide/svelte/icons/activity'
   import ChevronLeft from '@lucide/svelte/icons/chevron-left'
   import Copy from '@lucide/svelte/icons/copy'
+  import Workflow from '@lucide/svelte/icons/workflow'
   import IconButton from '../../lib/components/IconButton.svelte'
+  import VirtualList from '../../lib/components/VirtualList.svelte'
   import { copyText } from '../../lib/utils/clipboard'
   import type { Player } from './player.svelte'
   import type { ReplayRun, ReplayStep, ReplayTry } from './run'
   import type { Now } from './state'
   import { stateLook } from './states'
   import StepLog from './StepLog.svelte'
-  import Activity from '@lucide/svelte/icons/activity'
-  import { clock, label, stateName, words, type TryLog } from './view'
+  import { clock, countsOf, label, rank, stateName, words, type TryLog } from './view'
 
   // One step at the playhead: how it is doing, why it failed and what it
   // had logged; or a group's steps, those that failed first; or the
@@ -62,7 +64,9 @@
     if (step.kids.length) {
       add('Started', `${clock(step.start)} into the run`)
       add('Took', words(now.took ?? 0) + (step.end === undefined || t < step.end ? ' so far' : ''))
-      add('Done', `${now.done} of ${now.total}${now.failed ? `, ${now.failed} failed` : ''}`)
+      add('Done', `${now.done} of ${now.total} ${step.kind === 'loop' ? 'items' : 'steps'}`)
+      const slow = kids.reduce<ReplayStep | undefined>((a, s) => (soFar(s) > (a ? soFar(a) : 0) ? s : a), undefined)
+      add('Slowest', slow ? `${slow.name}, ${words(soFar(slow))}${slow.end === undefined || t < slow.end ? ' so far' : ''}` : 'None yet')
       if (step.end !== undefined && t >= step.end && now.state !== 'ok') message(step.message)
       return out
     }
@@ -86,17 +90,23 @@
   const length = (s: ReplayStep) => (s.end ?? run.end) - (s.start ?? run.end)
   const share = (s: ReplayStep) => `${Math.round(run.end ? (length(s) / run.end) * 100 : 0)}% of the run`
 
+  const soFar = (s: ReplayStep) => (s.start === undefined || t < s.start ? 0 : Math.min(t, s.end ?? t) - s.start)
+
   // A group's steps: what went wrong, then what is on, then the longest.
-  const rank = { fail: 0, error: 0, logerr: 0, retry: 1, run: 2, hold: 2, logging: 2, wait: 3, ok: 4, logged: 4, skip: 5, omit: 5, idle: 6 }
+  const kids = $derived.by(() => {
+    const inside = new Set(step.kids)
+    return run.steps.filter((s) => inside.has(s.id))
+  })
+  const counts = $derived(path ? [] : countsOf(kids.map((s) => states.get(s.id)!)))
+  const order = $derived(
+    path ? 'The steps that set how long the run took, in order' : now.failed ? 'Failed first, then running, then slowest' : 'Running first, then slowest',
+  )
   const items = $derived.by(() => {
     if (path) return path.map((s) => ({ s, now: states.get(s.id)!, word: share(s), took: clock(length(s)) }))
-    if (!step.kids.length) return []
-    const inside = new Set(step.kids)
-    return run.steps
-      .filter((s) => inside.has(s.id))
-      .map((s) => ({ s, now: states.get(s.id)! }))
-      .sort((a, b) => rank[a.now.state] - rank[b.now.state] || (b.now.took ?? 0) - (a.now.took ?? 0))
-      .map(({ s, now }) => ({ s, now, word: stateName[now.state], took: now.took === undefined ? '' : clock(now.took) }))
+    return kids
+      .map((s) => ({ s, now: states.get(s.id)!, word: stateName[states.get(s.id)!.state], secs: soFar(s) }))
+      .sort((a, b) => rank[a.now.state] - rank[b.now.state] || b.secs - a.secs)
+      .map(({ s, now, word, secs }) => ({ s, now, word, took: s.start === undefined || t < s.start ? '' : clock(secs) }))
   })
 </script>
 
@@ -111,6 +121,9 @@
       <h2 title={step.name}>{label(step)}</h2>
     {/if}
     <span class="spacer"></span>
+    {#if !path && step.kids.length && step.kind !== 'loop' && !run.estimated && player.inside !== step.id}
+      <IconButton size="sm" icon={Workflow} label="Show only this group in the graph" onclick={() => player.enter(step.id)} />
+    {/if}
     <button type="button" class="follow" aria-pressed={player.picked === null && !path} title="Show the step that is running now (F)" onclick={() => player.follow()}>Follow</button>
   </div>
   <div class="mid">
@@ -124,17 +137,29 @@
       {/each}
     </dl>
     {#if path || step.kids.length}
-      {#if path}<p>The steps that set how long the run took, in order</p>{/if}
-      <ul aria-label={path ? 'Critical path' : `Steps of ${step.name}`}>
-        {#each items as { s, now, word, took } (s.id)}
-          {@const l = stateLook[now.state]}
-          <li>
-            <button type="button" style:--st={l.colour} title="{label(s)}: {stateName[now.state]}" onpointerenter={() => (player.hovered = s.id)} onpointerleave={() => (player.hovered = null)} onclick={() => (player.picked = s.id)}>
+      <div class="items" role="group" aria-label={path ? 'Critical path' : `Steps of ${step.name}`}>
+        {#if counts.length}
+          <div class="counts">
+            {#each counts as [st, n] (st)}
+              {@const l = stateLook[st]}
+              <span class="state" style:--st={l.colour}><l.icon size={12} />{n} {stateName[st].toLowerCase()}</span>
+            {/each}
+          </div>
+        {/if}
+        <p>{order}</p>
+        <VirtualList count={items.length} estimate={26} windowFrom={40} overscan={150}>
+          {#snippet row(i)}
+            {@const r = items[i]}
+            {#if r}
+            {@const { s, now, word, took } = r}
+            {@const l = stateLook[now.state]}
+            <button class="item" type="button" style:--st={l.colour} title="{label(s)}: {stateName[now.state]}" onpointerenter={() => (player.hovered = s.id)} onpointerleave={() => (player.hovered = null)} onclick={() => (player.picked = s.id)}>
               <l.icon size={13} /><span class="name">{label(s)}</span><span class="word">{word}</span><span class="took">{took}</span>
             </button>
-          </li>
-        {/each}
-      </ul>
+            {/if}
+          {/snippet}
+        </VirtualList>
+      </div>
     {:else if step.tries.length && step.kind !== 'suspend'}
       <StepLog {step} {player} {read} {onshow} />
     {/if}
@@ -254,22 +279,25 @@
     font-family: var(--font-mono);
     white-space: nowrap;
   }
+  .counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-1);
+    padding: var(--s-1) var(--s-2) 0;
+  }
   p {
-    flex: none;
     margin: 0;
-    padding: var(--s-2) var(--s-3) 0;
+    padding: var(--s-1) var(--s-2);
     font-size: var(--fs-sm);
     color: var(--fg-1);
   }
-  ul {
+  .items {
     flex: 1;
     min-height: 0;
     overflow: auto;
-    margin: 0;
     padding: var(--s-1);
-    list-style: none;
   }
-  li button {
+  .item {
     width: 100%;
     display: grid;
     grid-template-columns: 16px minmax(0, 1fr) auto 56px;
@@ -285,10 +313,10 @@
     border: none;
     border-radius: var(--r-sm);
   }
-  li button:hover {
+  .item:hover {
     background: var(--bg-3);
   }
-  li :global(svg) {
+  .item :global(svg) {
     color: var(--st);
   }
   .name {

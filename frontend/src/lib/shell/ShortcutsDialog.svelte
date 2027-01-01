@@ -52,7 +52,7 @@
         ['+', 'Zoom in'],
         ['-', 'Zoom out'],
         ['0', 'Fit the whole run'],
-        ['Escape', 'Back: normal size, or the group'],
+        ['Escape', 'Back: normal size, or out of a group'],
       ],
     },
     {

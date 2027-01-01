@@ -4,7 +4,8 @@
 
 import { persisted } from '../../lib/stores/persist.svelte'
 import type { Failure } from './state'
-import type { ReplayStep } from './run'
+import { foldOf, foldsTo, isBig, toggled, type Folds } from './folds'
+import type { ReplayRun, ReplayStep } from './run'
 
 /** Seconds of the run per second of watching. */
 export const speed = persisted<number>('replay.speed', 60)
@@ -17,7 +18,9 @@ export class Player {
   /** The step picked; null follows the one that is running. */
   picked = $state<string | null>(null)
   /** Groups and loops opened or folded by hand. */
-  folds = $state.raw<Record<string, boolean>>({})
+  folds = $state.raw<Folds>({})
+  /** The group the graph shows on its own; '' for the whole run. */
+  inside = $state('')
   zoom = $state(1)
   /** The log in place of the timeline. */
   big = $state(false)
@@ -30,22 +33,33 @@ export class Player {
   /** The failure last gone to, so the next one comes after it. */
   failure = $state.raw<Failure | undefined>(undefined)
 
-  constructor(t: number) {
-    this.t = t
+  #big: boolean
+
+  constructor(run: ReplayRun) {
+    this.t = run.end
+    this.#big = isBig(run)
   }
 
-  /** Groups start open; a loop's items, often many, start folded. */
-  isOpen = (s: ReplayStep) => this.folds[s.id] ?? s.kind !== 'loop'
+  foldOf = (s: ReplayStep) => foldOf(s, this.#big, this.folds)
 
   /** Back to the step that is running. */
   follow() {
     this.picked = null
     this.critical = false
   }
-  open(ids: string[]) {
-    this.folds = { ...this.folds, ...Object.fromEntries(ids.map((id) => [id, true])) }
+  enter(id: string) {
+    this.inside = id
+    this.graph = true
+    this.big = false
+  }
+  /** Opens what a step is in, as little as shows it. */
+  openTo(run: ReplayRun, id: string) {
+    this.folds = foldsTo(run, id, this.folds)
   }
   fold(s: ReplayStep) {
-    this.folds = { ...this.folds, [s.id]: !this.isOpen(s) }
+    this.folds = { ...this.folds, [s.id]: toggled(s, this.foldOf(s)) }
+  }
+  showAll(s: ReplayStep) {
+    this.folds = { ...this.folds, [s.id]: 'all' }
   }
 }

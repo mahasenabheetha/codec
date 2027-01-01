@@ -20,6 +20,8 @@ export interface LayoutBox {
   label: string
   room?: string // the longest text beside its name
   box?: string
+  /** The size of what its owner draws inside it, in place of nodes. */
+  size?: { w: number; h: number }
 }
 /** Both ends are in the same box, or in none; any other edge isn't drawn. */
 export interface LayoutEdge {
@@ -77,6 +79,7 @@ export function layoutGraph<E extends LayoutEdge>(nodes: LayoutNode[], edges: E[
    *  returns its size and how to move it to where it belongs. */
   function level(id: string): { w: number; h: number; move: (dx: number, dy: number) => void } {
     const here = at(id)
+    if (!here.nodes.length && !here.boxes.length) return { w: 0, h: 0, move() {} } // dagre says -Infinity
     const lanes = [...new Set(here.nodes.map((n) => n.lane).filter((l): l is string => !!l))]
     const g = new DagreGraph({ multigraph: true, compound: lanes.length > 0 })
     if (id) g.setGraph({ rankdir: 'LR', nodesep: 10, ranksep: 40, marginx: 10, marginy: 10 })
@@ -88,7 +91,7 @@ export function layoutGraph<E extends LayoutEdge>(nodes: LayoutNode[], edges: E[
       if (n.lane) g.setParent(n.id, laneId(n.lane))
     }
     const inner = here.boxes.map((b) => {
-      const l = level(b.id)
+      const l = b.size ? { ...b.size, move() {} } : level(b.id)
       g.setNode(b.id, { width: Math.max(l.w, headWidth(b)), height: l.h + boxHead })
       return { b, l }
     })

@@ -18,6 +18,11 @@ All notable changes to codec are documented here. The format follows
   - **The graph** above it shows the same moment: each step's state and
     how far along it is, with an open group as a box round its steps.
     Folding, selecting and pointing at a step work in both at once.
+  - **Big runs** open to what failed: a loop shows its failed items by
+    name, the others one click away, then every item as a cell. A group
+    inside a group opens on its own, with the path back above it.
+  - **A group's panel** says how many of its steps are done, which was
+    the slowest, and lists them: failed first, then running, then slowest.
   - **Critical path** brings out the steps that set how long the run
     took, and lists each one's share of it.
 - The **Steps** tab says how many steps a run has: groups don't count,

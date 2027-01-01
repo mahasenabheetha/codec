@@ -2,29 +2,80 @@
 // each node says at a moment. The first changes only when a group is
 // folded; the second in every frame.
 
-import { clock, label, rowsOf, stateName } from './view.ts'
+import { clock, label, stateName } from './view.ts'
+import type { Fold } from './folds.ts'
 import type { ReplayRun, ReplayStep } from './run.ts'
 import type { Now } from './state.ts'
 
+/** Steps drawn small inside their box: a loop's items as a grid of
+ *  cells, a few failures as rows of names. */
+export interface Items {
+  as: 'cells' | 'rows'
+  ids: string[]
+  others: number // left out, behind a row of their own
+  cols: number
+}
 export interface RunGraph {
-  nodes: { id: string; label: string; room: string; box?: string; folded?: boolean }[]
-  boxes: { id: string; label: string; room: string; box?: string }[]
+  /** inner: a group inside a box, which opens on its own. */
+  nodes: { id: string; label: string; room: string; box?: string; folded?: boolean; inner?: boolean }[]
+  boxes: { id: string; label: string; room: string; box?: string; size?: { w: number; h: number }; items?: Items }[]
   edges: { from: string; to: string; hidden?: boolean }[]
+  /** The box each small item is in. */
+  itemIn: Map<string, string>
 }
 
-/** An open group is a box round its steps, a folded one a node. A loop
- *  is always a node: its items have rows on the timeline. */
-export function graphOf(run: ReplayRun, open: (s: ReplayStep) => boolean): RunGraph {
-  const boxed = (s: ReplayStep) => s.kids.length > 0 && s.kind !== 'loop' && open(s)
+export const cell = 24 // a cell and its gap
+export const row = { w: 188, h: 30 }
+const pad = 8
+
+/** More failures than this are found faster as cells. */
+const mostRows = 20
+function itemsOf(s: ReplayStep, fold: Fold): Items {
+  const bad = s.bad ?? []
+  // Wide rather than high: so is the graph's pane.
+  if (fold === 'bad' && bad.length <= mostRows) return { as: 'rows', ids: bad, others: s.kids.length - bad.length, cols: Math.ceil((bad.length + 1) / 5) }
+  return { as: 'cells', ids: s.kids, others: 0, cols: Math.ceil(Math.sqrt(s.kids.length * 3)) }
+}
+function sizeOf(i: Items) {
+  const n = i.ids.length + (i.others ? 1 : 0)
+  const [w, h] = i.as === 'cells' ? [cell, cell] : [row.w, row.h]
+  return { w: i.cols * w + 2 * pad, h: Math.ceil(n / i.cols) * h + pad }
+}
+
+/** The steps of one level: of the whole run, or of the group `root` on
+ *  its own. An open group is a box round its steps, an open loop a box of
+ *  its items, a folded one a node. A group inside a box stays a node
+ *  whatever its fold, or a run nested five deep would be boxes only. */
+export function graphOf(run: ReplayRun, fold: (s: ReplayStep) => Fold, root = ''): RunGraph {
   const nodes: RunGraph['nodes'] = []
   const boxes: RunGraph['boxes'] = []
-  const levels = new Map<string, ReplayStep[]>()
-  for (const { step: s } of rowsOf(run, boxed)) {
-    const box = s.parent || undefined
-    levels.set(s.parent, [...(levels.get(s.parent) ?? []), s])
-    if (boxed(s)) boxes.push({ id: s.id, label: s.name, room: room(run, s), box })
-    else nodes.push({ id: s.id, label: label(s), room: room(run, s), box, folded: (s.kids.length > 0 && s.kind !== 'loop') || undefined })
+  const itemIn = new Map<string, string>()
+  const levels: ReplayStep[][] = []
+  const under = new Map<string, ReplayStep[]>()
+  for (const s of run.steps) {
+    const have = under.get(s.parent)
+    if (have) have.push(s)
+    else under.set(s.parent, [s])
   }
+  const level = (parent: string, box?: string) => {
+    const here = under.get(parent) ?? []
+    levels.push(here)
+    for (const s of here) {
+      const f = s.kids.length ? fold(s) : 'shut'
+      const inner = !!box && s.kids.length > 0 && s.kind !== 'loop'
+      if (f === 'shut' || inner) {
+        nodes.push({ id: s.id, label: label(s), room: room(run, s), box, folded: s.kids.length > 0 || undefined, inner: inner || undefined })
+      } else if (s.kind === 'loop' || f === 'bad') {
+        const items = itemsOf(s, f)
+        for (const id of items.ids) itemIn.set(id, s.id)
+        boxes.push({ id: s.id, label: label(s), room: room(run, s), box, items, size: sizeOf(items) })
+      } else {
+        boxes.push({ id: s.id, label: s.name, room: room(run, s), box })
+        level(s.id, s.id)
+      }
+    }
+  }
+  level(root)
   const drawn = new Set([...nodes, ...boxes].map((n) => n.id))
   const edges: RunGraph['edges'] = run.links.filter(([a, b]) => drawn.has(a) && drawn.has(b)).map(([from, to]) => ({ from, to }))
 
@@ -33,7 +84,7 @@ export function graphOf(run: ReplayRun, open: (s: ReplayStep) => boolean): RunGr
   // another hook after the step that had last started.
   const from = new Set(edges.map((e) => e.from))
   const to = new Set(edges.map((e) => e.to))
-  for (const level of levels.values())
+  for (const level of levels)
     for (const h of level) {
       if (!h.hook || to.has(h.id)) continue
       const others = level.filter((s) => !s.hook)
@@ -43,15 +94,19 @@ export function graphOf(run: ReplayRun, open: (s: ReplayStep) => boolean): RunGr
           : others.filter((s) => s.start !== undefined && s.start <= (h.start ?? Infinity)).sort((a, b) => b.start! - a.start!).slice(0, 1)
       for (const s of after) edges.push({ from: s.id, to: h.id, hidden: true })
     }
-  return { nodes, boxes, edges }
+  return { nodes, boxes, edges, itemIn }
 }
 
-/** The step's own node, or that of the group or loop it is folded in. */
-export function drawnFor(run: ReplayRun, g: RunGraph, id: string | null | undefined): string | null {
-  const drawn = new Set([...g.nodes, ...g.boxes].map((n) => n.id))
+/** The group to show after leaving the one shown on its own. */
+export function outOf(run: ReplayRun, inside: string): string {
+  return pathTo(run, inside).at(-2)?.id ?? ''
+}
+/** The groups opened one in another to get to it, outermost first. */
+export function pathTo(run: ReplayRun, inside: string): ReplayStep[] {
   const by = new Map(run.steps.map((s) => [s.id, s]))
-  for (let s = id ? by.get(id) : undefined; s; s = by.get(s.parent)) if (drawn.has(s.id)) return s.id
-  return null
+  const out: ReplayStep[] = []
+  for (let s = by.get(inside); s; s = by.get(s.parent)) if (s.kind !== 'loop') out.unshift(s)
+  return out
 }
 
 /** The longest a node's second line gets. */

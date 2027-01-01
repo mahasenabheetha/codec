@@ -7,11 +7,12 @@
   import Plus from '@lucide/svelte/icons/plus'
   import Button from '../../lib/components/Button.svelte'
   import IconButton from '../../lib/components/IconButton.svelte'
+  import List from '@lucide/svelte/icons/list'
   import { maxZoom, type Player } from './player.svelte'
-  import type { ReplayRun } from './run'
+  import type { ReplayRun, ReplayStep } from './run'
   import type { Now, Timeline } from './state'
   import { stateLook } from './states'
-  import { barsOf, clock, label, rowsOf, stateText, ticksOf } from './view'
+  import { barsOf, clock, label, nearest, rowsOf, type Row, stateText, ticksOf } from './view'
 
   // Every step on one axis, which is the scrubber too: names stay at the
   // left, the axis at the top, and time scrolls when zoomed in.
@@ -31,8 +32,16 @@
   let box = $state<HTMLDivElement>()
   let laneWidth = $state(0)
 
-  const all = $derived(rowsOf(run, player.isOpen))
-  const rows = $derived(only ? run.steps.filter((s) => s.id === shown).map((step) => ({ step, depth: 0 })) : all)
+  const all = $derived(rowsOf(run, player.foldOf))
+  const by = $derived(new Map(run.steps.map((s) => [s.id, s])))
+  // A step in a folded group has no row: its group's stands for it.
+  const inView = $derived(new Set(all.map((r) => r.step.id)))
+  const rowFor = (id: string | null | undefined) => nearest(by, (x) => inView.has(x), id)
+  const shownRow = $derived(only ? shown : rowFor(shown))
+  const pickedRow = $derived(rowFor(player.picked))
+  const hoveredRow = $derived(rowFor(player.hovered))
+  const isOpen = (s: ReplayStep) => player.foldOf(s) !== 'shut'
+  const rows = $derived<Row[]>(only ? run.steps.filter((s) => s.id === shown).map((step) => ({ step, depth: 0 })) : all)
 
   // Only the rows in view are drawn: a loop can have hundreds of items,
   // and each row is worked out again in every frame while playing.
@@ -56,7 +65,7 @@
 
   // The step in the panel is kept in view, by scrolling this box only.
   $effect(() => {
-    const i = all.findIndex((r) => r.step.id === shown)
+    const i = all.findIndex((r) => r.step.id === shownRow)
     if (!box || i < 0 || only) return
     const y = headHeight + i * rowHeight
     const end = y + 2 * rowHeight // a row more, so what is next shows too
@@ -135,14 +144,22 @@
     </div>
 
     <div style:height="{first * rowHeight}px"></div>
-    {#each drawn as { step: s, depth } (s.id)}
+    {#each drawn as { step: s, depth, others } (others ? s.id + '\n' : s.id)}
+      {#if others}
+        <div class="row">
+          <div class="name" style:padding-left="{6 + depth * 16}px">
+            <span class="fold"></span>
+            <button type="button" class="pick" title="Show all {s.kids.length} of {s.name}" onclick={() => player.showAll(s)}><List size={13} /><span>{others} others, show all</span></button>
+          </div>
+        </div>
+      {:else}
       {@const now = states.get(s.id)!}
       {@const look = stateLook[now.state]}
       {@const text = stateText(s, now)}
-      <div class="row" class:sel={player.picked === s.id} class:shown={shown === s.id} class:hov={player.hovered === s.id} class:off={critical && !critical.has(s.id)} data-step={s.id} style:--st={look.colour} role="presentation" onpointerenter={() => (player.hovered = s.id)} onpointerleave={() => (player.hovered = null)}>
+      <div class="row" class:sel={pickedRow === s.id} class:shown={shownRow === s.id} class:hov={hoveredRow === s.id} class:off={critical && !critical.has(s.id)} data-step={s.id} style:--st={look.colour} role="presentation" onpointerenter={() => (player.hovered = s.id)} onpointerleave={() => (player.hovered = null)}>
         <div class="name" style:padding-left="{6 + depth * 16}px">
           {#if s.kids.length && !only}
-            {@const open = player.isOpen(s)}
+            {@const open = isOpen(s)}
             <button type="button" class="fold" aria-expanded={open} aria-label="{open ? 'Fold' : 'Open'} {s.name}" onclick={() => player.fold(s)}>
               {#if open}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
             </button>
@@ -176,16 +193,17 @@
             <span
               class="bar {b.kind}"
               class:open={b.open}
-              class:thin={s.kids.length > 0 && !only && player.isOpen(s)}
+              class:thin={s.kids.length > 0 && !only && isOpen(s)}
               style:left="{pc(b.from)}%"
               style:width="{pc(b.to - b.from)}%"
               title={b.title}>{b.text ?? ''}</span>
           {/each}
           {#if s.kids.length}
-            {#each failures.get(s.id) ?? [] as at, j (j)}{#if at <= player.t}<span class="fail-at" class:over={only || !player.isOpen(s)} style:left="{pc(at)}%" title="A step failed at {clock(at)}"></span>{/if}{/each}
+            {#each failures.get(s.id) ?? [] as at, j (j)}{#if at <= player.t}<span class="fail-at" class:over={only || !isOpen(s)} style:left="{pc(at)}%" title="A step failed at {clock(at)}"></span>{/if}{/each}
           {/if}
         </div>
       </div>
+      {/if}
     {/each}
 
     <div style:height="{(rows.length - last) * rowHeight}px"></div>

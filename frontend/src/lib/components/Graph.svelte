@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import type { Component } from 'svelte'
+  import type { Component, Snippet } from 'svelte'
   import Check from '@lucide/svelte/icons/check'
   import Minus from '@lucide/svelte/icons/minus'
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw'
@@ -119,6 +119,9 @@
     onselect?: (id: string) => void
     /** Frames round the nodes that name them as their `box`. */
     boxes?: LayoutBox[]
+    /** Draws in a box that has a `size` of its own, by its id. Call
+     *  `keep` when a click there changes the layout: the box stays in view. */
+    inside?: Snippet<[id: string, keep: () => void]>
     onfold?: (id: string) => void
     /** By node and box id. With it nothing is dimmed on hover. */
     now?: Map<string, GraphNow>
@@ -135,7 +138,7 @@
 
   let {
     nodes, edges, label, legend = [], selected = null, solidEdge, dashedEdge = 'decided at run time', missingNode = 'not found', onselect,
-    boxes = [], onfold, now, passed, path = null, hovered = null, onhover, follow = null,
+    boxes = [], inside, onfold, now, passed, path = null, hovered = null, onhover, follow = null,
   }: Props = $props()
   const arrow = `graph-arrow-${++graphs}`
 
@@ -201,8 +204,24 @@
     for (const idOf of now) if (before.has(idOf)) kept++
     const same = before.size > 0 && kept >= Math.max(before.size, now.size) / 2
     before = now
-    if (!(same && moved)) queueMicrotask(fit)
+    const back = touched ?? untrack(() => follow)
+    touched = null
+    queueMicrotask(() => {
+      if (!(same && moved)) fit()
+      if (back) reveal(back)
+    })
   })
+  // What was just opened or folded: in view after the new layout, before
+  // the one followed. The layout comes within the click, or not at all.
+  let touched: string | null = null
+  function keep(idOf: string) {
+    touched = idOf
+    setTimeout(() => (touched = null))
+  }
+  function foldOne(idOf: string) {
+    keep(idOf)
+    onfold?.(idOf)
+  }
   // The box changes size (a pane dragged, the window, a hidden tab
   // shown): fit again, unless the user has moved the view.
   $effect(() => {
@@ -237,7 +256,7 @@
     zoom(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - r.left, e.clientY - r.top)
   }
   function onpointerdown(e: PointerEvent) {
-    if ((e.target as Element).closest('.node, .fold, .pick, .corner, .legend')) return
+    if ((e.target as Element).closest('button, .corner, .legend')) return
     drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y }
     ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
   }
@@ -388,7 +407,7 @@
       {#if p}
         <div class="frame" class:selected={b.id === selected} class:hov={b.id === hover} style={outline(p)}>
           <div class="head">
-            {#if onfold}<button type="button" class="fold" aria-expanded="true" aria-label="Fold {b.label}" title="Fold {b.label}" onclick={() => onfold(b.id)}><ChevronDown size={12} /></button>{/if}
+            {#if onfold}<button type="button" class="fold" aria-expanded="true" aria-label="Fold {b.label}" title="Fold {b.label}" onclick={() => foldOne(b.id)}><ChevronDown size={12} /></button>{/if}
             <button
               type="button"
               class="pick"
@@ -403,6 +422,7 @@
               {#if at}<at.icon size={12} />{/if}<b>{b.label}</b>{#if at}<span>{at.text}{#if at.bad}, <em>{at.bad}</em>{/if}</span>{/if}
             </button>
           </div>
+          {#if b.size}{@render inside?.(b.id, () => keep(b.id))}{/if}
         </div>
       {/if}
     {/each}
@@ -464,7 +484,7 @@
           {#if at?.progress !== undefined}<i class="progress" style:width="{at.progress * 100}%"></i>{/if}
         </button>
         {#if n.folded && onfold}
-          <button type="button" class="fold" style:left="{p.x + p.w / 2 - 24}px" style:top="{p.y - 22}px" aria-expanded="false" aria-label="Open {n.label}" title="Open {n.label}" onclick={() => onfold(n.id)}><ChevronRight size={12} /></button>
+          <button type="button" class="fold" style:left="{p.x + p.w / 2 - 24}px" style:top="{p.y - 22}px" aria-expanded="false" aria-label="Open {n.label}" title="Open {n.label}" onclick={() => foldOne(n.id)}><ChevronRight size={12} /></button>
         {/if}
       {/if}
     {/each}

@@ -23,7 +23,7 @@
   const player = $derived.by(() => {
     let p = players.get(status)
     // It opens at its end, with how the run went; Play starts it over.
-    if (!p) players.set(status, (p = new Player(run.end)))
+    if (!p) players.set(status, (p = new Player(run)))
     return p
   })
 

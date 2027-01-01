@@ -15,7 +15,7 @@
   import SplitPane from '../../lib/components/SplitPane.svelte'
   import { layout } from '../../lib/stores/layout.svelte'
   import { shortcut, type ShortcutOptions } from '../../lib/stores/shortcuts.svelte'
-  import { criticalOf } from './graph'
+  import { criticalOf, outOf } from './graph'
   import { maxZoom, speed, speeds, type Player } from './player.svelte'
   import type { ReplayRun, ReplayTry } from './run'
   import { advance, nextEvent, nextFailure, previousEvent, statesAt, timeline } from './state'
@@ -23,7 +23,7 @@
   import RunGraph from './RunGraph.svelte'
   import StepPanel from './StepPanel.svelte'
   import Timeline from './Timeline.svelte'
-  import { clock, followed, parentsOf, type TryLog } from './view'
+  import { clock, followed, type TryLog } from './view'
 
   // An Argo run played back: its steps as a graph, the controls, every
   // step on a timeline, and the step picked (or running) with its log,
@@ -63,14 +63,16 @@
     if (!f) return
     seek(f.time)
     player.failure = f
-    player.open(parentsOf(run, f.step))
+    player.openTo(run, f.step)
     player.picked = f.step
   }
   const zoom = (z: number) => (player.zoom = Math.max(1, Math.min(maxZoom, z)))
+  const parentOf = (id: string) => run.steps.find((s) => s.id === id)?.parent ?? ''
   function back() {
     if (player.big) player.big = false
-    else if (player.picked === null) player.critical = false
-    else player.picked = run.steps.find((s) => s.id === player.picked)?.parent || null
+    else if (player.picked !== null) player.picked = parentOf(player.picked) || null
+    else if (player.critical) player.critical = false
+    else player.inside = outOf(run, player.inside)
   }
 
   function togglePath() {
@@ -123,7 +125,7 @@
       shortcut('=', () => zoom(player.zoom * 2), opts), // the same key without Shift
       shortcut('-', () => zoom(player.zoom / 2), opts),
       shortcut('0', () => zoom(1), opts),
-      shortcut('Escape', back, { ...opts, when: () => active && (player.big || player.picked !== null || player.critical) }),
+      shortcut('Escape', back, { ...opts, when: () => active && (player.big || player.picked !== null || player.critical || player.inside !== '') }),
     ]
     return () => offs.forEach((off) => off())
   })

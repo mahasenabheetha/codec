@@ -2,6 +2,7 @@
 // like state.ts, so the wording of what is known, and of what is only
 // about right, can be tested.
 
+import type { Fold } from './folds.ts'
 import type { Now, State } from './state.ts'
 import type { ReplayRun, ReplayStep, ReplayTry } from './run.ts'
 
@@ -67,18 +68,46 @@ export function stateText(s: ReplayStep, now: Now): string {
 
 export const label = (s: ReplayStep) => s.name + (s.kind === 'loop' ? ` ×${s.kids.length}` : s.kids.length ? ` (${s.kids.length})` : '')
 
+/** A row of the timeline: a step, or what a group open to its failures
+ *  leaves out (`others` steps of `step`). */
+export interface Row {
+  step: ReplayStep
+  depth: number
+  others?: number
+}
+
 /** The steps in view, each under its open parents. */
-export function rowsOf(run: ReplayRun, open: (s: ReplayStep) => boolean): { step: ReplayStep; depth: number }[] {
-  const out: { step: ReplayStep; depth: number }[] = []
-  const at = new Map<string, number>() // an open parent's depth; a hidden one isn't there
-  for (const step of run.steps) {
-    const up = step.parent ? at.get(step.parent) : -1
-    if (up === undefined) continue
-    out.push({ step, depth: up + 1 })
-    if (step.kids.length && open(step)) at.set(step.id, up + 1)
+export function rowsOf(run: ReplayRun, fold: (s: ReplayStep) => Fold): Row[] {
+  const by = new Map(run.steps.map((s) => [s.id, s]))
+  const out: Row[] = []
+  const add = (step: ReplayStep, depth: number) => {
+    out.push({ step, depth })
+    const f = step.kids.length ? fold(step) : 'shut'
+    if (f === 'shut') return
+    const kids = f === 'bad' ? step.bad! : step.kids
+    for (const id of kids) add(by.get(id)!, depth + 1)
+    if (kids.length < step.kids.length) out.push({ step, depth: depth + 1, others: step.kids.length - kids.length })
   }
+  for (const s of run.steps) if (!s.parent) add(s, 0)
   return out
 }
+
+/** The step itself when it is shown, else the nearest group or loop
+ *  round it that is. */
+export function nearest(by: Map<string, ReplayStep>, shown: (id: string) => boolean, id: string | null | undefined): string | null {
+  for (let s = id ? by.get(id) : undefined; s; s = by.get(s.parent)) if (shown(s.id)) return s.id
+  return null
+}
+
+/** A group's steps by state, in the order they matter. */
+export function countsOf(kids: Now[]): [State, number][] {
+  const n = new Map<State, number>()
+  for (const k of kids) n.set(k.state, (n.get(k.state) ?? 0) + 1)
+  return [...n].sort((a, b) => rank[a[0]] - rank[b[0]])
+}
+
+/** What went wrong, then what is on, then what is over. */
+export const rank: Record<State, number> = { fail: 0, error: 0, logerr: 0, retry: 1, run: 2, hold: 2, logging: 2, wait: 3, ok: 4, logged: 4, skip: 5, omit: 5, idle: 6 }
 
 /** The groups and loops a step is in, the innermost first. */
 export function parentsOf(run: ReplayRun, id: string): string[] {

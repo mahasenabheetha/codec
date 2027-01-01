@@ -39,6 +39,9 @@ export interface ReplayStep {
   start?: number // undefined when it never ran
   end?: number // undefined while it runs
   kids: string[]
+  /** Those of its kids that ended badly, or logged errors when the log is
+   *  all there is. One that passed on a later try isn't among them. */
+  bad?: string[]
   tries: ReplayTry[]
 }
 
@@ -154,4 +157,6 @@ export function fromLog(log: LogStep[], name = ''): ReplayRun | null {
 function nest(steps: ReplayStep[]) {
   const by = new Map(steps.map((s) => [s.id, s]))
   for (const s of steps) by.get(s.parent)?.kids.push(s.id)
+  const wrong = (s: ReplayStep) => /^(Failed|Error)$/.test(s.phase) || (!s.phase && s.tries.some((t) => t.errors > 0))
+  for (const s of steps) if (s.kids.length) s.bad = s.kids.filter((id) => wrong(by.get(id)!))
 }

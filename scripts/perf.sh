@@ -70,3 +70,4 @@ echo "groups      $(call POST "/api/v2/logs/$id/groups" '{"q":""}')"
 echo "== 2,000-node Argo run"
 for i in 1 2 3; do echo "status $i    $(call POST /api/v2/argo/status "@$(path "$dir/argo/run.json")")"; done
 echo "one line    $(call POST /api/v2/argo/status "@$(path "$dir/argo/run-line.json")")"
+node --experimental-strip-types scripts/replayperf.mjs "$(path "$out")"

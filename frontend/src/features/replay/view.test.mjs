@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { statesAt } from './state.ts'
-import { barsOf, clock, followed, logRows, parentsOf, rowsOf, stateText, ticksOf, toLines, words } from './view.ts'
+import { barsOf, clock, countsOf, followed, logRows, nearest, parentsOf, rowsOf, stateText, ticksOf, toLines, words } from './view.ts'
 
 const pod = (start, end, phase = 'Succeeded', more = {}) => ({ start, end, phase, ok: end === undefined ? undefined : phase === 'Succeeded', sources: [], errors: 0, ...more })
 const step = (id, tries, more = {}) => ({ id, name: id, parent: '', kind: 'step', kids: [], tries, phase: tries.at(-1)?.phase ?? '', start: tries[0]?.start, end: tries.at(-1)?.end, ...more })
@@ -49,7 +49,7 @@ test('approval, skipped, cached, a group', () => {
 
 test('rows open and fold at any depth', () => {
   const r = run([step('a', []), step('g', [], { kids: ['h'] }), step('h', [], { parent: 'g', kids: ['k'] }), step('k', [], { parent: 'h' }), step('z', [])])
-  const rows = (open) => rowsOf(r, (s) => open.includes(s.id)).map((x) => x.step.id + x.depth).join(' ')
+  const rows = (open) => rowsOf(r, (s) => (open.includes(s.id) ? 'all' : 'shut')).map((x) => x.step.id + x.depth).join(' ')
   assert.equal(rows(['g', 'h']), 'a0 g0 h1 k2 z0')
   assert.equal(rows(['h']), 'a0 g0 z0') // a folded group hides all inside it
   assert.deepEqual(parentsOf(r, 'k'), ['h', 'g'])
@@ -76,4 +76,19 @@ test('a log by try, its edges pulled in to its pod', () => {
   const rows = logRows(s, [{ lines, total: 5 }, { lines: [], total: 0 }])
   assert.deepEqual(rows.map((x) => `${x.kind} ${x.at}`), ['try 0', 'message 10', 'cut 0', 'line 2', 'line 2', 'line 10', 'try 20'])
   assert.deepEqual(logRows(step('b', [pod(0, 9)]), [{ lines: [], total: 0 }]), [])
+})
+
+test('a group open to its failures, the others behind one row', () => {
+  const kids = ['k0', 'k1', 'k2', 'k3']
+  const r = run([step('l', [], { kind: 'loop', kids, bad: ['k2'] }), ...kids.map((id) => step(id, [pod(0, 9)], { parent: 'l' })), step('z', [pod(9, 10)])])
+  const rows = (f) => rowsOf(r, () => f).map((x) => (x.others ? `+${x.others}` : x.step.id) + x.depth).join(' ')
+  assert.equal(rows('bad'), 'l0 k21 +31 z0')
+  assert.equal(rows('all'), 'l0 k01 k11 k21 k31 z0')
+  const by = new Map(r.steps.map((s) => [s.id, s]))
+  const shown = new Set(rowsOf(r, () => 'bad').map((x) => x.step.id))
+  assert.deepEqual(['k2', 'k1', 'z', 'gone', null].map((id) => nearest(by, (x) => shown.has(x), id)), ['k2', 'l', 'z', null, null])
+})
+
+test("a group's steps, counted by how they are doing", () => {
+  assert.deepEqual(countsOf(['ok', 'idle', 'run', 'fail', 'ok'].map((state) => ({ state }))), [['fail', 1], ['run', 1], ['ok', 2], ['idle', 1]])
 })

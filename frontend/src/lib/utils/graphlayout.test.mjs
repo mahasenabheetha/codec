@@ -41,3 +41,15 @@ test('a box is wide enough for its name and what it says', () => {
   assert.ok(g.boxes.get('b').w > 300)
   assert.equal(g.pos.get('x').x, g.boxes.get('b').x) // in its middle
 })
+
+test('a box drawn by its owner gets the size it asks for, under its name', () => {
+  const g = layoutGraph([node('a'), node('z')], [edge('a', 'b'), edge('b', 'z')], [{ id: 'b', label: 'b', size: { w: 400, h: 120 } }])
+  const b = g.boxes.get('b')
+  assert.deepEqual([b.w, b.h], [400, 120 + boxHead])
+  assert.ok(sides(g.pos.get('a')).r < sides(b).l && sides(b).r < sides(g.pos.get('z')).l)
+})
+
+test('a graph with nothing in it has no size', () => {
+  const g = layoutGraph([], [])
+  assert.deepEqual([g.w, g.h], [0, 0])
+})
