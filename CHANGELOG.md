@@ -6,6 +6,10 @@ All notable changes to codec are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.14.0] - 2027-01-02
+
+Replay: an Argo run played back, from its status, its log or both.
+
 ### Added
 
 - **Workflow status** reads a big run as `kubectl get wf` prints it,
@@ -70,6 +74,8 @@ All notable changes to codec are documented here. The format follows
 - The **Argo view** is in Argo's own colour, as its tab is.
 - Mermaid 13 draws the diagrams. codec now runs it at its stricter
   security level with images in labels off.
+- Dependency updates: Wails v3.3.0-nightly.20261227, other Go modules
+  and the frontend packages.
 
 ## [3.13.2] - 2026-12-15
 
