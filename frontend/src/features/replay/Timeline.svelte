@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import ChevronDown from '@lucide/svelte/icons/chevron-down'
   import ChevronRight from '@lucide/svelte/icons/chevron-right'
   import LoaderCircle from '@lucide/svelte/icons/loader-circle'
@@ -102,6 +102,47 @@
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
     onseek(((e.clientX - r.left) / r.width) * run.end)
   }
+  // One Tab stop for all the rows, and the arrow keys from there, as in a
+  // tree: a run can have hundreds. It is the row last moved to, else the
+  // step in the panel's, of those that are drawn.
+  const keyOf = (r: Row) => (r.others ? r.step.id + '\n' : r.step.id)
+  let at = $state<string | null>(null)
+  const stop = $derived.by(() => {
+    const keys = drawn.map(keyOf)
+    return [at, shownRow].find((k) => k && keys.includes(k)) ?? keys[0]
+  })
+  async function goTo(i: number) {
+    const r = rows[i]
+    if (!r || !box) return
+    at = keyOf(r)
+    const y = headHeight + i * rowHeight
+    if (y - headHeight < box.scrollTop) box.scrollTop = y - headHeight
+    else if (y + rowHeight > box.scrollTop + box.clientHeight) box.scrollTop = y + rowHeight - box.clientHeight
+    top = box.scrollTop
+    await tick()
+    box.querySelector<HTMLElement>('.pick[tabindex="0"]')?.focus({ preventScroll: true })
+  }
+  function onrowkey(e: KeyboardEvent) {
+    if (only || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return
+    if (!(e.target as HTMLElement).closest('.pick')) return
+    const i = rows.findIndex((r) => keyOf(r) === stop)
+    const { step: s, others, depth } = rows[i]
+    const group = !others && s.kids.length > 0
+    if (e.key === 'ArrowDown') goTo(i + 1)
+    else if (e.key === 'ArrowUp') goTo(i - 1)
+    else if (e.key === 'Home') goTo(0)
+    else if (e.key === 'End') goTo(rows.length - 1)
+    else if (e.key === 'ArrowRight') {
+      if (group && !isOpen(s)) player.fold(s)
+      else if (group) goTo(i + 1)
+    } else if (e.key === 'ArrowLeft') {
+      if (group && isOpen(s)) player.fold(s)
+      else if (depth) goTo(rows.findLastIndex((r, j) => j < i && r.depth < depth))
+    } else return
+    e.preventDefault()
+    e.stopPropagation()
+  }
+
   const zoom = (z: number) => (player.zoom = Math.max(1, Math.min(maxZoom, z)))
 
   function onscrubkey(e: KeyboardEvent) {
@@ -113,7 +154,8 @@
   }
 </script>
 
-<div class="tl" class:only bind:this={box} bind:clientHeight={height} onscroll={() => (top = box!.scrollTop)} role="group" aria-label="Timeline" style:--names="{names}px" style:--edge="{edge}px">
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<div class="tl" class:only bind:this={box} bind:clientHeight={height} onscroll={() => (top = box!.scrollTop)} role="group" aria-label="Timeline. Up and down arrows move between steps, left and right fold and open a group." onkeydown={onrowkey} onfocusout={(e) => box?.contains(e.relatedTarget as Node | null) || (at = null)} style:--names="{names}px" style:--edge="{edge}px">
   <div class="in" class:live={run.live} style:width="calc(var(--names) + var(--edge) + (100% - var(--names) - var(--edge)) * {player.zoom})">
     <div class="axis">
       <div class="name tools">
@@ -136,7 +178,7 @@
           step="any"
           value={player.t}
           aria-label="Time in the {run.estimated ? 'log' : 'run'}"
-          aria-valuetext="{clock(player.t)} of {clock(run.end)}"
+          aria-valuetext={player.playing ? 'Playing' : `${clock(player.t)} of ${clock(run.end)}`}
           oninput={(e) => onseek(e.currentTarget.valueAsNumber)}
           onkeydown={onscrubkey}
         />
@@ -149,7 +191,7 @@
         <div class="row">
           <div class="name" style:padding-left="{6 + depth * 16}px">
             <span class="fold"></span>
-            <button type="button" class="pick" title="Show all {s.kids.length} of {s.name}" onclick={() => player.showAll(s)}><List size={13} /><span>{others} others, show all</span></button>
+            <button type="button" class="pick" tabindex={stop === s.id + '\n' ? 0 : -1} onfocus={() => (at = s.id + '\n')} title="Show all {s.kids.length} of {s.name}" onclick={() => player.showAll(s)}><List size={13} /><span>{others} others, show all</span></button>
           </div>
         </div>
       {:else}
@@ -160,13 +202,16 @@
         <div class="name" style:padding-left="{6 + depth * 16}px">
           {#if s.kids.length && !only}
             {@const open = isOpen(s)}
-            <button type="button" class="fold" aria-expanded={open} aria-label="{open ? 'Fold' : 'Open'} {s.name}" onclick={() => player.fold(s)}>
+            <button type="button" class="fold" tabindex="-1" aria-expanded={open} aria-label="{open ? 'Fold' : 'Open'} {s.name}" onclick={() => player.fold(s)}>
               {#if open}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
             </button>
           {:else}<span class="fold"></span>{/if}
           <button
             type="button"
             class="pick"
+            tabindex={stop === s.id ? 0 : -1}
+            onfocus={() => (at = s.id)}
+            aria-expanded={s.kids.length && !only ? isOpen(s) : undefined}
             aria-pressed={player.picked === s.id}
             aria-label="{label(s)}: {text}"
             title="{label(s)}: {text}"

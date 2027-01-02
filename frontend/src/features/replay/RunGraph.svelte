@@ -4,7 +4,7 @@
   import X from '@lucide/svelte/icons/x'
   import Graph, { type GraphNow } from '../../lib/components/Graph.svelte'
   import IconButton from '../../lib/components/IconButton.svelte'
-  import { graphOf, linkKey, nodeText, pathTo, type criticalOf } from './graph'
+  import { beatOf, graphOf, linkKey, nodeText, pathTo, type criticalOf } from './graph'
   import GraphItems from './GraphItems.svelte'
   import type { Player } from './player.svelte'
   import type { ReplayRun } from './run'
@@ -21,9 +21,11 @@
     states: Map<string, Now>
     shown?: string // the step in the panel
     critical: ReturnType<typeof criticalOf> | null
+    /** It is playing, so what happens may be seen to happen. */
+    moves: boolean
   }
 
-  let { run, player, states, shown, critical }: Props = $props()
+  let { run, player, states, shown, critical, moves }: Props = $props()
 
   // Worked out again when something is folded, never while playing.
   const graph = $derived(graphOf(run, player.foldOf, player.inside))
@@ -61,6 +63,7 @@
         look: failed || at.state === 'ok' ? 'over' : at.state === 'idle' || at.state === 'skip' || at.state === 'omit' ? 'quiet' : undefined,
         dashed: at.state === 'wait' || at.state === 'omit' || at.state === 'skip',
         failed: failed || !!at.failed,
+        beat: beatOf(at),
       })
     }
     return out
@@ -87,6 +90,7 @@
       boxes={graph.boxes}
       edges={graph.edges}
       {now}
+      {moves}
       passed={(e) => begun(e.to)}
       path={critical && { node: (id) => critical.steps.has(id), edge: (e) => critical.links.has(linkKey(e.from, e.to)) }}
       selected={picked}

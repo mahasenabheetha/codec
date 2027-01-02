@@ -17,6 +17,9 @@ Things to try:
 - **Argo:** open `argo/build.yaml` for the DAG, with a template taken
   from `argo/common.yaml`. `argo/shop-app.yaml` renders the chart as
   Argo CD would.
+- **Replay:** right-click `argo/runs/shop-build-x7k2p.json`, a run of
+  that workflow that failed, and choose "Open in Log viewer": it plays
+  back with the log beside it.
 - **CI:** `.github/workflows/ci.yml` (a matrix and a reusable
   workflow), `.gitlab-ci.yml` (includes and extends) and
   `azure-pipelines.yml` (templates and parameters).

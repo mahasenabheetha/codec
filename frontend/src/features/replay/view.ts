@@ -124,6 +124,20 @@ export function runText(run: ReplayRun): string {
   return `${how}, ${run.hasLog ? 'with its log' : 'no log'}`
 }
 
+/** What happened at second t, said after a jump to it: on the screen it
+ *  is seen, but the buttons and keys that jump say nothing of their own.
+ *  What went wrong comes first, or the step the jump was to. */
+export function heard(run: ReplayRun, states: Map<string, Now>, t: number, first?: string): string {
+  const near = (x?: number) => x !== undefined && Math.abs(x - t) <= 0.0005
+  const at = run.steps.filter((s) => s.id === first || [s.start, s.end, s.passed, ...s.tries.flatMap((x) => [x.start, x.first, x.end])].some(near))
+  const own = at.filter((s) => !s.kids.length)
+  const place = (s: ReplayStep) => (s.id === first ? -1 : rank[states.get(s.id)!.state])
+  const all = (own.length ? own : at).sort((a, b) => place(a) - place(b))
+  const said = all.slice(0, 3).map((s) => `${s.name}: ${stateText(s, states.get(s.id)!)}`)
+  if (all.length > 3) said.push(`and ${all.length - 3} more`)
+  return [clock(t), ...said].join('. ')
+}
+
 /** The groups and loops a step is in, the innermost first. */
 export function parentsOf(run: ReplayRun, id: string): string[] {
   const by = new Map(run.steps.map((s) => [s.id, s]))

@@ -38,6 +38,15 @@ All notable changes to codec are documented here. The format follows
   - **In the Argo view** too: **Workflow** and **Replay** in its header.
     It plays the run from the Log viewer that fits the workflow best, or
     one given there, and each step links to its template.
+  - **Motion** shows what happens as it plays: a ring as a step ends, a
+    turn as it is tried again, a light along the link to the next. None
+    while paused, after a jump or with reduced motion.
+  - **By keyboard**: the timeline's steps are one Tab stop with the
+    arrow keys from there, and a jump says what happened at that moment.
+- The sample has a failed run to replay, with its log:
+  `argo/runs/shop-build-x7k2p.json`. **Open in Log viewer** in the
+  explorer's menu takes `.json` files too; a run's status opens in
+  Replay, with the log of the same name when there is one.
 - The **Steps** tab says how many steps a run has: groups don't count,
   and a loop is one step, with its items counted apart.
 

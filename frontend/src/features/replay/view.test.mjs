@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { statesAt } from './state.ts'
-import { barsOf, clock, countsOf, followed, logRows, nearest, parentsOf, rowsOf, stateText, ticksOf, toLines, words, runState, runText } from './view.ts'
+import { barsOf, clock, countsOf, followed, heard, logRows, nearest, parentsOf, rowsOf, stateText, ticksOf, toLines, words, runState, runText } from './view.ts'
 
 const pod = (start, end, phase = 'Succeeded', more = {}) => ({ start, end, phase, ok: end === undefined ? undefined : phase === 'Succeeded', sources: [], errors: 0, ...more })
 const step = (id, tries, more = {}) => ({ id, name: id, parent: '', kind: 'step', kids: [], tries, phase: tries.at(-1)?.phase ?? '', start: tries[0]?.start, end: tries.at(-1)?.end, ...more })
@@ -114,4 +114,13 @@ test('from the log alone, no word says that a step succeeded, failed or was done
   assert.equal(say('l/1', 100), 'In the log')
   assert.deepEqual(bars(r, 'l/1', 20), ['est 12-20', 'next 20-40'])
   assert.deepEqual([runText(r), runState(r)], ['Log only, so estimated', 'logged'])
+})
+
+test('a jump says what happened there, what went wrong first', () => {
+  const r = run([step('a', [pod(0, 20)]), step('b', [pod(0, 20, 'Failed')]), step('c', [pod(20, 30)]), step('d', [pod(20, 30)]), step('e', [pod(40, 50)])])
+  const at = (t, first) => heard(r, statesAt(r, t), t, first)
+  assert.equal(at(0), '0:00. a: Running, 0:00 so far. b: Running, 0:00 so far')
+  assert.equal(at(20), '0:20. b: Failed after 0:20. c: Running, 0:00 so far. d: Running, 0:00 so far. and 1 more')
+  assert.match(at(20, 'd'), /^0:20\. d: Running/)
+  assert.equal(at(35), '0:35')
 })

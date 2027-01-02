@@ -611,3 +611,11 @@ Settled unless the user reopens them. Add new ones at the bottom:
     features. The branch is read from `.git/HEAD` without running git,
     so it works in the container image; no dirty-state marker, which
     would need git or the index (2026-12-04).
+108. Replay (3.14.0, asked for 2027-01-01, from the owner's design
+    canvas) plays an Argo run back. One player, shared by the Log viewer
+    and the Argo view, and no new tool on the rail; the shared `Graph`
+    extended, not copied. Argo only, from files the user gives: codec
+    never asks the cluster [87]. A wait for a pod is an estimate, from
+    its creation to its first log entry, and is always called one; from
+    a log alone no result is claimed and no graph drawn. What-if sliders
+    wait for later (2027-01-02).

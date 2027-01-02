@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mahasenabheetha/codec/v2/internal/argo"
 	"github.com/mahasenabheetha/codec/v2/internal/check"
 	"github.com/mahasenabheetha/codec/v2/internal/config"
 	"github.com/mahasenabheetha/codec/v2/internal/provider"
@@ -35,6 +36,33 @@ func TestExtract(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(chart); !strings.Contains(string(b), "name: shop") {
 		t.Errorf("Chart.yaml not restored: %q", b)
+	}
+}
+
+// TestRun keeps the sample's run one that replays: its status is read,
+// and each pod that logged is one of its.
+func TestRun(t *testing.T) {
+	src := Files()
+	status, err := fs.ReadFile(src, "argo/runs/shop-build-x7k2p.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := argo.ReadStatus(status)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run.Name != "shop-build-x7k2p" || run.Phase != "Failed" {
+		t.Errorf("run %q, phase %q", run.Name, run.Phase)
+	}
+	pods := map[string]bool{}
+	for _, n := range run.Nodes {
+		pods[n.Pod] = true
+	}
+	log, _ := fs.ReadFile(src, "argo/runs/shop-build-x7k2p.log")
+	for line := range strings.Lines(string(log)) {
+		if pod, _, _ := strings.Cut(line, ": "); !pods[pod] {
+			t.Errorf("the log's pod %s is not in the status", pod)
+		}
 	}
 }
 

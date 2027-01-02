@@ -65,6 +65,8 @@ spec:
                 - name: text
                   value: "shop {{workflow.parameters.revision}} built for {{workflow.parameters.environment}}"
     - name: run
+      retryStrategy:
+        limit: "1"
       inputs:
         parameters:
           - name: cmd

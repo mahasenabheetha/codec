@@ -203,6 +203,7 @@
 
 <style>
   .panel {
+    container: step / size;
     flex: 1;
     min-width: 0;
     min-height: 0;
@@ -231,7 +232,7 @@
     padding: 0 var(--s-2);
     font-size: var(--fs-sm);
     font-weight: var(--fw-semibold);
-    color: var(--st);
+    color: color-mix(in srgb, var(--st) 75%, var(--fg-0));
     background: color-mix(in srgb, var(--st) var(--soft), transparent);
     border-radius: var(--r-sm);
   }
@@ -292,6 +293,19 @@
     overflow: auto;
     border-right: 1px solid var(--border);
     border-bottom: none;
+  }
+  /* Under the timeline it is wide and low: the facts beside the log, as
+     when the log is enlarged. */
+  @container step (min-width: 620px) and (max-height: 420px) {
+    .mid {
+      flex-direction: row;
+    }
+    dl {
+      width: 320px;
+      overflow: auto;
+      border-right: 1px solid var(--border);
+      border-bottom: none;
+    }
   }
   dt {
     line-height: 22px;

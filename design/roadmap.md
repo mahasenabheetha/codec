@@ -201,7 +201,7 @@ T6: T7 and T8 can be a release of their own.
 | Does `argo get -o yaml` unpack compressed steps, and what does it do with steps kept in a database? | Check on a real large run before writing the message that recommends it |
 | How do real files link groups (`outboundNodes`) and exit handlers? | Collect the fixtures first; the graph is only as right as they are |
 | Budgets | Play at 60 frames a second with 300 steps; a 2,000-node status read in 300 ms; both added to `scripts/perf.sh` |
-| New decision (108) | One shared player; the graph extended, not copied; waits only as estimates. Recorded once agreed |
+| New decision (108) | One shared player; the graph extended, not copied; waits only as estimates. Recorded 2027-01-02 |
 
 ### Later
 The rest of "Next", picked up when it fits.

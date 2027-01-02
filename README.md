@@ -135,6 +135,8 @@ Open a section for screenshots and the details.
 - **Pipelines and builds read into steps**: Azure DevOps, GitHub
   Actions, GitLab, Jenkins; BuildKit, Terraform, Maven, Gradle, npm,
   dotnet, go test, pytest; access logs, syslog and Kubernetes events.
+- **Replay an Argo run**: its steps as a graph and on a timeline, played
+  back with their logs, from the run's status, its log or both.
 - **Find what matters**: filter as you type with a small query language,
   see the errors that repeat, fold repeated lines, pin entries, compare
   two runs, merge several files by time.

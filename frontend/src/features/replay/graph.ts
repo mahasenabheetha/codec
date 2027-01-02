@@ -129,6 +129,17 @@ export function nodeText(s: ReplayStep, now: Now): { text: string; bad?: string 
   return { text: stateName[now.state] + (now.took === undefined ? '' : ` ${clock(now.took)}`) }
 }
 
+/** What a node last did that is worth a small motion while it plays:
+ *  the graph shows one when this changes. A step that starts has none,
+ *  nor one that was passed over; a new try counts from the failure that
+ *  led to it, so its wait for a pod isn't a second one. */
+export function beatOf(now: Now): GraphBeat | undefined {
+  if (now.state === 'ok') return 'ok'
+  if (now.state === 'fail' || now.state === 'error') return 'bad'
+  if (now.state === 'retry') return `turn ${(now.try ?? 0) + (now.between ? 1 : 0)}`
+}
+export type GraphBeat = 'ok' | 'bad' | `turn ${number}`
+
 /** What set how long the run took: its steps and groups, and the links
  *  it went along. Of a step's links only the one it really waited for:
  *  the step on the path that ended last. */

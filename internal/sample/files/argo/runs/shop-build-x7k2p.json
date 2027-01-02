@@ -1,0 +1,359 @@
+{
+  "apiVersion": "argoproj.io/v1alpha1",
+  "kind": "Workflow",
+  "metadata": {
+    "name": "shop-build-x7k2p",
+    "namespace": "shop",
+    "creationTimestamp": "2026-12-01T09:30:00Z"
+  },
+  "spec": {
+    "workflowTemplateRef": {
+      "name": "shop-build"
+    },
+    "arguments": {
+      "parameters": [
+        {
+          "name": "revision",
+          "value": "v1.4.2"
+        },
+        {
+          "name": "environment",
+          "value": "prod"
+        }
+      ]
+    }
+  },
+  "status": {
+    "phase": "Failed",
+    "startedAt": "2026-12-01T09:30:00Z",
+    "finishedAt": "2026-12-01T09:37:08Z",
+    "progress": "4/7",
+    "nodes": {
+      "shop-build-x7k2p-586378977": {
+        "id": "shop-build-x7k2p-586378977",
+        "name": "shop-build-x7k2p.checkout",
+        "displayName": "checkout",
+        "type": "Retry",
+        "templateName": "run",
+        "templateScope": "namespaced/shop-build",
+        "phase": "Succeeded",
+        "boundaryID": "shop-build-x7k2p",
+        "inputs": {
+          "parameters": [
+            {
+              "name": "cmd",
+              "value": "git checkout v1.4.2"
+            }
+          ]
+        },
+        "startedAt": "2026-12-01T09:30:00Z",
+        "finishedAt": "2026-12-01T09:30:14Z",
+        "children": [
+          "shop-build-x7k2p-1899402936"
+        ]
+      },
+      "shop-build-x7k2p-1899402936": {
+        "id": "shop-build-x7k2p-1899402936",
+        "name": "shop-build-x7k2p.checkout(0)",
+        "displayName": "checkout(0)",
+        "type": "Pod",
+        "templateName": "run",
+        "templateScope": "namespaced/shop-build",
+        "phase": "Succeeded",
+        "boundaryID": "shop-build-x7k2p",
+        "inputs": {
+          "parameters": [
+            {
+              "name": "cmd",
+              "value": "git checkout v1.4.2"
+            }
+          ]
+        },
+        "outputs": {
+          "exitCode": "0"
+        },
+        "startedAt": "2026-12-01T09:30:00Z",
+        "finishedAt": "2026-12-01T09:30:14Z",
+        "children": [
+          "shop-build-x7k2p-2020529751",
+          "shop-build-x7k2p-849261132"
+        ]
+      },
+      "shop-build-x7k2p-2020529751": {
+        "id": "shop-build-x7k2p-2020529751",
+        "name": "shop-build-x7k2p.unit-tests",
+        "displayName": "unit-tests",
+        "type": "Retry",
+        "templateName": "run",
+        "templateScope": "namespaced/shop-build",
+        "phase": "Succeeded",
+        "boundaryID": "shop-build-x7k2p",
+        "inputs": {
+          "parameters": [
+            {
+              "name": "cmd",
+              "value": "make test"
+            }
+          ]
+        },
+        "startedAt": "2026-12-01T09:30:14Z",
+        "finishedAt": "2026-12-01T09:33:08Z",
+        "children": [
+          "shop-build-x7k2p-3345339978",
+          "shop-build-x7k2p-3814966215"
+        ]
+      },
+      "shop-build-x7k2p-3345339978": {
+        "id": "shop-build-x7k2p-3345339978",
+        "name": "shop-build-x7k2p.unit-tests(0)",
+        "displayName": "unit-tests(0)",
+        "type": "Pod",
+        "templateName": "run",
+        "templateScope": "namespaced/shop-build",
+        "phase": "Failed",
+        "boundaryID": "shop-build-x7k2p",
+        "inputs": {
+          "parameters": [
+            {
+              "name": "cmd",
+              "value": "make test"
+            }
+          ]
+        },
+        "outputs": {
+          "exitCode": "2"
+        },
+        "message": "main: Error (exit code 2)",
+        "startedAt": "2026-12-01T09:30:14Z",
+        "finishedAt": "2026-12-01T09:31:32Z"
+      },
+      "shop-build-x7k2p-3814966215": {
+        "id": "shop-build-x7k2p-3814966215",
+        "name": "shop-build-x7k2p.unit-tests(1)",
+        "displayName": "unit-tests(1)",
+        "type": "Pod",
+        "templateName": "run",
+        "templateScope": "namespaced/shop-build",
+        "phase": "Succeeded",
+        "boundaryID": "shop-build-x7k2p",
+        "inputs": {
+          "parameters": [
+            {
+              "name": "cmd",
+              "value": "make test"
+            }
+          ]
+        },
+        "outputs": {
+          "exitCode": "0"
+        },
+        "startedAt": "2026-12-01T09:31:36Z",
+        "finishedAt": "2026-12-01T09:33:08Z",
+        "children": [
+          "shop-build-x7k2p-4203165570"
+        ]
+      },
+      "shop-build-x7k2p-849261132": {
+        "id": "shop-build-x7k2p-849261132",
+        "name": "shop-build-x7k2p.lint",
+        "displayName": "lint",
+        "type": "Retry",
+        "templateName": "run",
+        "templateScope": "namespaced/shop-build",
+        "phase": "Succeeded",
+        "boundaryID": "shop-build-x7k2p",
+        "inputs": {
+          "parameters": [
+            {
+              "name": "cmd",
+              "value": "make lint"
+            }
+          ]
+        },
+        "startedAt": "2026-12-01T09:30:14Z",
+        "finishedAt": "2026-12-01T09:30:57Z",
+        "children": [
+          "shop-build-x7k2p-300599623"
+        ]
+      },
+      "shop-build-x7k2p-300599623": {
+        "id": "shop-build-x7k2p-300599623",
+        "name": "shop-build-x7k2p.lint(0)",
+        "displayName": "lint(0)",
+        "type": "Pod",
+        "templateName": "run",
+        "templateScope": "namespaced/shop-build",
+        "phase": "Succeeded",
+        "boundaryID": "shop-build-x7k2p",
+        "inputs": {
+          "parameters": [
+            {
+              "name": "cmd",
+              "value": "make lint"
+            }
+          ]
+        },
+        "outputs": {
+          "exitCode": "0"
+        },
+        "startedAt": "2026-12-01T09:30:14Z",
+        "finishedAt": "2026-12-01T09:30:57Z",
+        "children": [
+          "shop-build-x7k2p-4203165570"
+        ]
+      },
+      "shop-build-x7k2p-4203165570": {
+        "id": "shop-build-x7k2p-4203165570",
+        "name": "shop-build-x7k2p.image",
+        "displayName": "image",
+        "type": "Retry",
+        "templateName": "run",
+        "templateScope": "namespaced/shop-build",
+        "phase": "Succeeded",
+        "boundaryID": "shop-build-x7k2p",
+        "inputs": {
+          "parameters": [
+            {
+              "name": "cmd",
+              "value": "make image TAG=v1.4.2"
+            }
+          ]
+        },
+        "startedAt": "2026-12-01T09:33:08Z",
+        "finishedAt": "2026-12-01T09:34:56Z",
+        "children": [
+          "shop-build-x7k2p-1500288505"
+        ]
+      },
+      "shop-build-x7k2p-1500288505": {
+        "id": "shop-build-x7k2p-1500288505",
+        "name": "shop-build-x7k2p.image(0)",
+        "displayName": "image(0)",
+        "type": "Pod",
+        "templateName": "run",
+        "templateScope": "namespaced/shop-build",
+        "phase": "Succeeded",
+        "boundaryID": "shop-build-x7k2p",
+        "inputs": {
+          "parameters": [
+            {
+              "name": "cmd",
+              "value": "make image TAG=v1.4.2"
+            }
+          ]
+        },
+        "outputs": {
+          "exitCode": "0"
+        },
+        "startedAt": "2026-12-01T09:33:08Z",
+        "finishedAt": "2026-12-01T09:34:56Z",
+        "children": [
+          "shop-build-x7k2p-4044990694"
+        ]
+      },
+      "shop-build-x7k2p-4044990694": {
+        "id": "shop-build-x7k2p-4044990694",
+        "name": "shop-build-x7k2p.deploy",
+        "displayName": "deploy",
+        "type": "Retry",
+        "templateName": "run",
+        "templateScope": "namespaced/shop-build",
+        "phase": "Failed",
+        "boundaryID": "shop-build-x7k2p",
+        "inputs": {
+          "parameters": [
+            {
+              "name": "cmd",
+              "value": "make deploy ENV=prod"
+            }
+          ]
+        },
+        "message": "No more retries left",
+        "startedAt": "2026-12-01T09:34:56Z",
+        "finishedAt": "2026-12-01T09:37:08Z",
+        "children": [
+          "shop-build-x7k2p-1511496037",
+          "shop-build-x7k2p-1310311704"
+        ]
+      },
+      "shop-build-x7k2p-1511496037": {
+        "id": "shop-build-x7k2p-1511496037",
+        "name": "shop-build-x7k2p.deploy(0)",
+        "displayName": "deploy(0)",
+        "type": "Pod",
+        "templateName": "run",
+        "templateScope": "namespaced/shop-build",
+        "phase": "Failed",
+        "boundaryID": "shop-build-x7k2p",
+        "inputs": {
+          "parameters": [
+            {
+              "name": "cmd",
+              "value": "make deploy ENV=prod"
+            }
+          ]
+        },
+        "outputs": {
+          "exitCode": "2"
+        },
+        "message": "main: Error (exit code 2)",
+        "startedAt": "2026-12-01T09:34:56Z",
+        "finishedAt": "2026-12-01T09:35:58Z"
+      },
+      "shop-build-x7k2p-1310311704": {
+        "id": "shop-build-x7k2p-1310311704",
+        "name": "shop-build-x7k2p.deploy(1)",
+        "displayName": "deploy(1)",
+        "type": "Pod",
+        "templateName": "run",
+        "templateScope": "namespaced/shop-build",
+        "phase": "Failed",
+        "boundaryID": "shop-build-x7k2p",
+        "inputs": {
+          "parameters": [
+            {
+              "name": "cmd",
+              "value": "make deploy ENV=prod"
+            }
+          ]
+        },
+        "outputs": {
+          "exitCode": "2"
+        },
+        "message": "main: Error (exit code 2)",
+        "startedAt": "2026-12-01T09:36:02Z",
+        "finishedAt": "2026-12-01T09:37:08Z",
+        "children": [
+          "shop-build-x7k2p-3774470900"
+        ]
+      },
+      "shop-build-x7k2p-3774470900": {
+        "id": "shop-build-x7k2p-3774470900",
+        "name": "shop-build-x7k2p.notify",
+        "displayName": "notify",
+        "type": "Skipped",
+        "templateName": "notify",
+        "templateScope": "namespaced/shop-build",
+        "phase": "Omitted",
+        "boundaryID": "shop-build-x7k2p",
+        "message": "omitted: depends condition not met",
+        "startedAt": "2026-12-01T09:37:08Z",
+        "finishedAt": "2026-12-01T09:37:08Z"
+      },
+      "shop-build-x7k2p": {
+        "id": "shop-build-x7k2p",
+        "name": "shop-build-x7k2p",
+        "displayName": "shop-build-x7k2p",
+        "type": "DAG",
+        "templateName": "main",
+        "templateScope": "namespaced/shop-build",
+        "phase": "Failed",
+        "children": [
+          "shop-build-x7k2p-586378977"
+        ],
+        "startedAt": "2026-12-01T09:30:00Z",
+        "finishedAt": "2026-12-01T09:37:08Z"
+      }
+    }
+  }
+}

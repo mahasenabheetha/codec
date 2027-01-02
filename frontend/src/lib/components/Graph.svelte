@@ -46,6 +46,9 @@
     look?: 'over' | 'quiet'
     dashed?: boolean
     failed?: boolean // stays as it is when off the path
+    /** What it last did: when this changes while the graph `moves`, a
+     *  ring goes out from it (ok, bad) or its icon turns once (turn n). */
+    beat?: 'ok' | 'bad' | `turn ${number}`
   }
   export type GraphStatus = NonNullable<GraphNode['status']>
 
@@ -125,6 +128,9 @@
     onfold?: (id: string) => void
     /** By node and box id. With it nothing is dimmed on hover. */
     now?: Map<string, GraphNow>
+    /** The graph is playing: what changes now is shown to happen. Else
+     *  every change is a jump, and nothing moves. */
+    moves?: boolean
     /** An edge already gone along. */
     passed?: (e: GraphEdge) => boolean
     /** Nodes and edges to bring out; the others go quiet. */
@@ -138,7 +144,7 @@
 
   let {
     nodes, edges, label, legend = [], selected = null, solidEdge, dashedEdge = 'decided at run time', missingNode = 'not found', onselect,
-    boxes = [], inside, onfold, now, passed, path = null, hovered = null, onhover, follow = null,
+    boxes = [], inside, onfold, now, moves = false, passed, path = null, hovered = null, onhover, follow = null,
   }: Props = $props()
   const arrow = `graph-arrow-${++graphs}`
 
@@ -345,6 +351,53 @@
   })
   const touches = (e: GraphEdge, idOf: string | null) => idOf !== null && (e.from === idOf || e.to === idOf)
 
+  // --- motion: what happens while it plays ---
+  // Times are on screen, whatever the playing speed. Each is seen only
+  // when a node or an edge that was there before changes, so a jump, a
+  // fold or a new graph shows none.
+  const edgeKey = (e: GraphEdge) => e.from + '\n' + e.to
+  let beats = new Map<string, GraphNow['beat']>()
+  let gone = new Map<string, boolean>()
+  let moving: Animation[] = []
+  /** Edges with a light going along them. */
+  let lights = $state.raw(new Set<string>())
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)')
+
+  $effect(() => {
+    if (!now) return
+    const on = moves && !still.matches
+    if (!on) untrack(stop)
+    const was = beats
+    beats = new Map([...now].map(([idOf, at]) => [idOf, at.beat]))
+    if (on) for (const [idOf, beat] of beats) if (beat && was.has(idOf) && was.get(idOf) !== beat) play(idOf, beat)
+    const before = gone
+    // Off the path brought out links are faint, and carry no light.
+    gone = new Map(edges.filter((e) => !e.hidden && (!path || path.edge(e))).map((e) => [edgeKey(e), !!passed?.(e)]))
+    const lit = on ? [...gone].filter(([k, p]) => p && before.get(k) === false).map(([k]) => k) : []
+    if (lit.length) lights = new Set([...untrack(() => lights), ...lit])
+  })
+  $effect(() => stop)
+  function stop() {
+    for (const m of moving) m.cancel()
+    moving = []
+    if (lights.size) lights = new Set()
+  }
+  function play(idOf: string, beat: NonNullable<GraphNow['beat']>) {
+    const el = host?.querySelector<HTMLElement>(`:is(.node, .frame)[data-id="${CSS.escape(idOf)}"]`)
+    if (!el) return
+    const ring = (width: number, strength: number) => ({ boxShadow: `0 0 0 ${width}px color-mix(in srgb, var(--${beat === 'ok' ? 'ok' : 'err'}) ${strength}%, transparent)` })
+    const m = beat.startsWith('turn')
+      ? el.querySelector('svg')?.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(1turn)' }], { duration: 400, easing: 'ease-out' })
+      : // Added to the shadow it has, so one that is selected keeps its own.
+        el.animate([ring(0, 60), ring(10, 0)], { duration: 320, easing: 'ease-out', composite: 'add' })
+    if (!m) return
+    moving.push(m)
+    m.onfinish = () => (moving = moving.filter((x) => x !== m))
+  }
+  function lightOut(key: string) {
+    lights = new Set([...lights].filter((k) => k !== key))
+  }
+
   // --- minimap: the whole graph, with the part in view marked ---
   const MINI_W = 148
   const mini = $derived.by(() => {
@@ -386,6 +439,7 @@
   class="graph"
   bind:this={host}
   role="group"
+  class:moves
   aria-label="{label}. Arrow keys move between nodes, plus and minus zoom, 0 fits."
   tabindex="0"
   {onwheel}
@@ -405,7 +459,7 @@
       {@const p = laid.boxes.get(b.id)}
       {@const at = now?.get(b.id)}
       {#if p}
-        <div class="frame" class:selected={b.id === selected} class:hov={b.id === hover} style={outline(p)}>
+        <div class="frame" class:selected={b.id === selected} class:hov={b.id === hover} data-id={b.id} style={outline(p)}>
           <div class="head">
             {#if onfold}<button type="button" class="fold" aria-expanded="true" aria-label="Fold {b.label}" title="Fold {b.label}" onclick={() => foldOne(b.id)}><ChevronDown size={12} /></button>{/if}
             <button
@@ -442,7 +496,8 @@
         {#if p.d}
         {@const lit = touches(p.e, hover)}
         {@const hot = lit || touches(p.e, selected)}
-        <path d={p.d} class="edge" class:hot class:dashed={p.e.dashed} class:dim={hover && !now && !lit} class:passed={passed?.(p.e)} class:main={path?.edge(p.e)} class:off={path && !path.edge(p.e)} marker-end="url(#{arrow}{path?.edge(p.e) ? '-main' : hot ? '-hot' : ''})" />
+        <path d={p.d} class="edge" class:hot class:dashed={p.e.dashed} class:dim={hover && !now && !lit} class:passed={passed?.(p.e) && !lights.has(edgeKey(p.e))} class:main={path?.edge(p.e)} class:off={path && !path.edge(p.e)} marker-end="url(#{arrow}{path?.edge(p.e) ? '-main' : hot ? '-hot' : ''})" />
+        {#if lights.has(edgeKey(p.e))}<path d={p.d} class="light" pathLength="100" onanimationend={() => lightOut(edgeKey(p.e))} />{/if}
         {#if lit && p.e.label && p.mid}
           <text x={p.mid.x} y={p.mid.y - 5} class="edge-label">{p.e.label}</text>
         {/if}
@@ -693,6 +748,12 @@
     overflow: hidden;
     transition: none;
   }
+  /* A step starting fades into its state; a jump is there at once. */
+  .moves .now {
+    transition:
+      border-color var(--dur) var(--ease),
+      background-color var(--dur) var(--ease);
+  }
   .now .sub,
   .head span {
     color: var(--fg-1);
@@ -743,6 +804,23 @@
   .edge.passed {
     stroke: color-mix(in srgb, var(--ok) 65%, var(--border-strong));
     stroke-width: 2;
+  }
+  /* Once along a link as its next step begins; the link keeps the colour. */
+  .light {
+    fill: none;
+    stroke: var(--ok);
+    stroke-width: 4;
+    stroke-linecap: round;
+    stroke-dasharray: 14 200;
+    animation: along 600ms linear both;
+  }
+  @keyframes along {
+    from {
+      stroke-dashoffset: 14;
+    }
+    to {
+      stroke-dashoffset: -100;
+    }
   }
   .edge.off {
     opacity: 0.35;

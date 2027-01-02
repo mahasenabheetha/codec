@@ -1,7 +1,7 @@
 // The run as a graph.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { criticalOf, graphOf, linkKey, nodeText } from './graph.ts'
+import { beatOf, criticalOf, graphOf, linkKey, nodeText } from './graph.ts'
 
 const step = (id, start, end, more = {}) => ({ id, name: id, parent: '', kind: 'step', kids: [], tries: [{ start, end, ok: true, phase: 'Succeeded', sources: [], errors: 0 }], phase: 'Succeeded', start, end, ...more })
 const run = {
@@ -66,4 +66,10 @@ test("a node's line", () => {
   assert.deepEqual(nodeText(tried, { state: 'retry', try: 1, took: 24 }), { text: 'Retry 2 of 2, 0:24' })
   assert.deepEqual(nodeText(tried, { state: 'ok', try: 1, took: 24 }), { text: 'Passed on try 2' })
   assert.deepEqual(nodeText(run.steps[4], { state: 'run', done: 31, total: 40, failed: 2 }), { text: '31 of 40', bad: '2 failed' })
+})
+
+test('what a node does that is worth a motion', () => {
+  assert.deepEqual([{ state: 'idle' }, { state: 'run', try: 0 }, { state: 'omit' }, { state: 'ok', try: 1 }, { state: 'fail', try: 0 }, { state: 'error' }].map(beatOf), [undefined, undefined, undefined, 'ok', 'bad', 'bad'])
+  // The wait for the next pod and its run are one new try.
+  assert.deepEqual([{ state: 'retry', try: 0, between: true }, { state: 'retry', try: 1 }, { state: 'retry', try: 1, between: true }].map(beatOf), ['turn 1', 'turn 1', 'turn 2'])
 })

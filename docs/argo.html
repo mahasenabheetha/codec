@@ -96,6 +96,13 @@
 
 <p>The header, the side panel that folds, the panes you can size and the graph (keyboard, minimap, legend) work as in every view: see <a href="workspace.html#views">What every view shares</a>.</p>
 
+<h2 id="replay">Replay a run<a class="anchor" href="#replay">#</a></h2>
+<p><strong>Replay</strong>, beside <strong>Workflow</strong> in the header, plays a run of this workflow back: the same player as the <a href="logs.html#replay">Log viewer's</a>, with a link from each step to the template it ran. It takes the run from the Log viewer's tabs that fits this workflow best; the run's name changes it. With none loaded, give it a run's status there.</p>
+<figure>
+  <img src="images/argo-replay.png" alt="The Argo view of shop-build playing a run: unit-tests is on its second try, lint has passed, and the panel shows that try's log and a link to its template" width="1400" height="820">
+  <figcaption>The sample's run in the middle: <code>unit-tests</code> on its second try.</figcaption>
+</figure>
+
 <h2 id="editor">In the editor<a class="anchor" href="#editor">#</a></h2>
 <ul>
   <li>The outline lists templates by type (container, script, dag, steps, resource, suspend) with the entrypoint marked.</li>

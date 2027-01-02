@@ -389,7 +389,7 @@ Build once in `frontend/src/lib/components` and reuse:
 | `TreeView` | File trees and outlines; keyboard pattern, windowed over 300 rows |
 | `VirtualList` | Long lists of rows of any height (Problems, Resources cards, Log viewer): only rows in view are drawn, each measured once shown; `scrollToIndex`, `onrange` for page-by-page loading |
 | `CodeView` | Any code or YAML (CodeMirror 6), read-only or editable |
-| `Graph` | Node graphs (dagre layout) on a faint grid. A node is a button: its `icon` on a soft `Tile`, its name and a `sub` line under it, on a `--bg-2` card edged in its hue (`hue`, else its `group`'s; a group without one is grey). A run's status (`failed/changed/ok/rescued/never`) takes the place of the hue and the icon, on a solid tile, and keeps its colour with Tool colours off. Edges are quiet lines; the selected node's and the hovered node's are lit in the hue of the view, a run-time link is dashed, a missing node is a dashed box. `selected` gives the node a firm border and a soft ring; `lane` on a node puts it in a named band (a pipeline's stage). Pan by dragging, zoom with the wheel; keyboard: arrows move between nodes (or pan), `+` `-` zoom, `0` fits, Enter selects. The legend card (top left) lists the lens's groups, each with its nodes' icon in its colour, and what the drawing uses: solid edges (`solidEdge`), dashed edges (`dashedEdge`), dashed nodes (`missingNode`), statuses; fitting puts a graph it would cover beside it or under it. The minimap, when the graph is bigger than its box, and the zoom buttons sit bottom right; the view is kept when the same graph changes (a what-if value) and fitted afresh for a different one. A cut name's whole text is the node's tooltip |
+| `Graph` | Node graphs (dagre layout) on a faint grid. A node is a button: its `icon` on a soft `Tile`, its name and a `sub` line under it, on a `--bg-2` card edged in its hue (`hue`, else its `group`'s; a group without one is grey). A run's status (`failed/changed/ok/rescued/never`) takes the place of the hue and the icon, on a solid tile, and keeps its colour with Tool colours off. Edges are quiet lines; the selected node's and the hovered node's are lit in the hue of the view, a run-time link is dashed, a missing node is a dashed box. `selected` gives the node a firm border and a soft ring; `lane` on a node puts it in a named band (a pipeline's stage). Pan by dragging, zoom with the wheel; keyboard: arrows move between nodes (or pan), `+` `-` zoom, `0` fits, Enter selects. The legend card (top left) lists the lens's groups, each with its nodes' icon in its colour, and what the drawing uses: solid edges (`solidEdge`), dashed edges (`dashedEdge`), dashed nodes (`missingNode`), statuses; fitting puts a graph it would cover beside it or under it. The minimap, when the graph is bigger than its box, and the zoom buttons sit bottom right; the view is kept when the same graph changes (a what-if value) and fitted afresh for a different one. A cut name's whole text is the node's tooltip. A graph that plays (Replay) gives each node its state at a moment (`now`), groups as `boxes`, links gone along (`passed`) and a `path` to bring out; `moves` lets changes be seen to happen |
 | `EffectiveLines` | Config with an origin per line (CI, Compose) |
 | `Popover`, `Dialog`, `Tooltip` | Overlays on `--bg-2`; dialogs (and the palettes) round by `--r-xl`, trap focus and close on Esc. A tooltip is inverted (the text colour as its ground), its shortcut quieter beside the words |
 | `ContextMenu` | Right-click menus (also Shift+F10); entries built per open from the event; sentence case, an icon per entry. The item under the pointer or keyboard takes a soft fill; `Menu` and `Select` lists look the same |
@@ -515,6 +515,32 @@ them when it changes, and rename the SVG if browser tabs keep the old one.
   elsewhere.
 - **Feedback.** Copy actions confirm with a toast; destructive actions
   don't exist (read-only), "forget" actions confirm with a toast.
+
+- **Replay** (`features/replay`, 3.14.0). One player, in the Log viewer
+  and the Argo view: graph, playback bar, timeline, step panel. All it
+  draws is a function of the run and the time, so playing, dragging and
+  jumping show the same thing. What is only estimated says "about", and
+  what isn't known says so.
+  - *States* are an icon, a word and a colour (`states.ts`,
+    `stateName`), the same in every part: not started, skipped and
+    omitted `--fg-2`; waiting `--fg-1`, hatched on the timeline; running
+    `--info`; retrying `--warn`; suspended `--hue-violet` (`--fg-1` with
+    Tool colours off); succeeded `--ok`; failed and error `--err`, told
+    apart by icon. From a log alone, `--accent` and dashed, never `--ok`.
+    A state's chip has a quarter of the text colour in its word, so that
+    every theme reads.
+  - *Motion* belongs to what just happened, only while it plays: a step
+    starting fades in (`--dur`); one that ends sends out one ring, 10 px,
+    320 ms, in its colour; a new try turns its icon once, 400 ms; a light
+    runs along a link, 600 ms. Times are on screen, whatever the speed.
+    Paused, after a jump or under reduced motion, nothing moves; states
+    change at once. Nothing spins to say "running": its bar grows.
+  - *Sizes* follow the player's own width, not the window's. The bar
+    stays one line to 800 px, its words giving way to their icons; under
+    820 px the step goes below the timeline, its facts beside its log,
+    and a low window scrolls.
+  - *Keyboard*: one Tab stop for the timeline's rows, arrows from there.
+    A jump or a pause is said in a live region; playing is silent.
 
 ## Accessibility checklist
 

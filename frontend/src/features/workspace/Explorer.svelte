@@ -40,7 +40,7 @@
   import { lint } from '../lint/lint.svelte'
   import { toast } from '../../lib/stores/toast.svelte'
   import { comparison } from '../compare/compare.svelte'
-  import { logTabs } from '../logs/viewer.svelte'
+  import { openLogFile } from '../logs/openfile'
   import Tile from '../../lib/components/Tile.svelte'
   import { hueVar, viewHue, viewIcon } from '../../lib/tools'
   import FileIcon from './FileIcon.svelte'
@@ -155,7 +155,7 @@
     return out
   }
   // Files the Log viewer can open from here (bigger ones aren't listed; open them as files there).
-  const isLog = (path: string) => /\.(log|ndjson|jsonl|clef|out|txt)(\.gz)?$|\.log\.\d+$/i.test(path)
+  const isLog = (path: string) => /\.(log|json|ndjson|jsonl|clef|out|txt)(\.gz)?$|\.log\.\d+$/i.test(path)
 
   /** The context menu for the file row under the pointer. */
   function menuFor(e: MouseEvent): MenuEntry[] {
@@ -168,8 +168,8 @@
         label: 'Open in Log viewer',
         icon: List,
         run: () => {
-          logTabs.open([{ kind: 'path', path }])
           layout.openTool('logs')
+          openLogFile(path, (p) => ws.byPath.has(p))
         },
       })
     }
