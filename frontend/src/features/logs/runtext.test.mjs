@@ -7,6 +7,7 @@ const yes = {
   'a run, as kubectl prints it': 'apiVersion: argoproj.io/v1alpha1\nkind: Workflow\n',
   'a run without its kind, as argo get may print it': 'metadata:\n  labels:\n    workflows.argoproj.io/phase: Failed\n',
   'a template, which then says what it is': '# ours\n---\napiVersion: argoproj.io/v1alpha1\nkind: WorkflowTemplate\n',
+  'blank lines, comments and Windows line ends before it': '\uFEFF\r\n# ours\r\n\r\n--- # first\r\n  # more\r\nkind: Workflow\r\napiVersion: argoproj.io/v1alpha1\r\n',
   'json on one line': '{"apiVersion":"argoproj.io/v1alpha1","kind":"Workflow"}',
   'a bare status': 'status:\n  phase: Failed\n  nodes:\n    a:\n      templateName: main\n',
 }
@@ -18,3 +19,9 @@ const no = {
 }
 for (const [name, text] of Object.entries(yes)) test(name, () => assert.ok(isArgoText(text)))
 for (const [name, text] of Object.entries(no)) test(name, () => assert.ok(!isArgoText(text)))
+
+test('very many comment lines with nothing after them are read at once', () => {
+  const from = performance.now()
+  assert.ok(!isArgoText('---' + '\n\n#'.repeat(20_000)))
+  assert.ok(performance.now() - from < 500)
+})
