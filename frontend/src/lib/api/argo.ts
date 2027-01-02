@@ -132,11 +132,49 @@ export const analyzeArgo = (scope: ArgoScope, signal?: AbortSignal) =>
 /** A workflow run's status (internal/argo/status.go): its step tree. */
 export interface ArgoRun {
   name: string
+  namespace?: string
   phase?: string
   startedAt?: string
   finishedAt?: string
   message?: string
   nodes: ArgoRunNode[] // tree order, each after its parent
+  flow: ArgoFlow
+}
+
+/** The run as steps inside groups and loops (internal/argo/flow.go),
+ *  each after its parent, and which sibling waited for which. */
+export interface ArgoFlow {
+  steps: ArgoFlowStep[]
+  links: [string, string][]
+  /** Groups don't count and a loop is one step; withItems counts its items. */
+  count: { steps: number; withItems: number }
+}
+
+export interface ArgoFlowStep {
+  id: string
+  name: string
+  parent?: string
+  kind: 'step' | 'group' | 'loop' | 'retry' | 'suspend'
+  hook?: 'exit' | 'hook'
+  template?: string
+  phase?: string
+  message?: string
+  startedAt?: string
+  finishedAt?: string
+  cached?: boolean // its result came from the cache; no pod ran
+  daemon?: boolean // it kept running while later steps used it
+  critical?: boolean // one of the steps that set how long the run took
+  tries?: ArgoTry[]
+}
+
+export interface ArgoTry {
+  id: string
+  phase?: string
+  startedAt?: string // when its pod was made
+  finishedAt?: string
+  exitCode?: string
+  message?: string
+  pod?: string
 }
 
 export interface ArgoRunNode {
@@ -154,6 +192,7 @@ export interface ArgoRunNode {
   depth: number
 }
 
-/** Read `argo get <wf> -o yaml|json` output; 422 when it holds no status. */
+/** Read `argo get <wf> -o yaml|json` output; 422 when it holds no run,
+ *  with a title (what it is) and a detail (what to do) in the body. */
 export const readArgoStatus = (text: string, signal?: AbortSignal) =>
   request<ArgoRun>('POST', '/api/v2/argo/status', { text }, signal)

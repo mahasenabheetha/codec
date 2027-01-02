@@ -180,6 +180,31 @@
 <p>An Argo workflow's log is read step by step. An entry's step is its <code>argo_step_name</code> field when it has one, what the other entries of its pod said, or else the pod's name, which Argo makes <code>&lt;workflow&gt;-&lt;template&gt;-&lt;number&gt;</code>; plain lines with no pod take the step of the entry before them. The list shows the step in place of the pod (the pod on hover), <code>step:deploy</code> filters to one, and <strong>Steps</strong> lists them in the order they started: when each ran, how long it took, its entries, errors and warnings, failed ones in red. Lines of Argo's own executor (its init and wait containers) count as output and fold with it.</p>
 <p><strong>Workflow status…</strong> adds the run's status beside its log: open or paste the output of <code>argo get &lt;workflow&gt; -o yaml</code> (or <code>-o json</code>, or <code>kubectl get wf</code>). <strong>Steps</strong> then shows the whole step tree — DAG tasks, steps, retries and their attempts, loop items — with each node's phase, when it ran, how long it took and its exit code, the steps that never logged too. A failed step says why: Argo's message and the first error it logged. Parts of the tree that went well start folded (the chevron opens them); steps still running show a striped bar up to the end of the log. Each pod is matched to the log by the name Argo gave it, so a retry's attempts each show what they logged; <strong>Show</strong> filters to it. The status is kept in the tab's memory only.</p>
 
+<h2 id="replay">Replay an Argo run<a class="anchor" href="#replay">#</a></h2>
+<p><strong>Replay</strong>, beside Steps, plays a run back: what ran when, what ran side by side, where it failed and what made it take so long.</p>
+<figure>
+  <img src="images/replay.png" alt="The sample's failed run in Replay: its steps as a graph with deploy failed, the playback bar, every step and its tries on a timeline, and the log of deploy's second try" width="1400" height="820">
+  <figcaption>The sample's failed run, at its end. Right-click <code>argo/runs/shop-build-x7k2p.json</code> in the explorer and choose <strong>Open in Log viewer</strong> to try it.</figcaption>
+</figure>
+<p><strong>What to give it.</strong> The run's status and, if you have it, its log, in any order: open, drop or paste them. <strong>Replay an Argo run…</strong> on the empty Log viewer shows the command that gets the status. codec never connects to the cluster.</p>
+<pre><code>argo get &lt;workflow&gt; -n &lt;namespace&gt; -o yaml &gt; run.yaml
+argo logs &lt;workflow&gt; -n &lt;namespace&gt; &gt; run.log</code></pre>
+<div class="table-wrap"><table>
+  <tr><th>You have</th><th>Replay shows</th></tr>
+  <tr><td>Status and log</td><td>Everything: the graph, each step's wait and tries, and its log up to the moment shown</td></tr>
+  <tr><td>Status only</td><td>The same without the logs and the waits, which are worked out from a step's first log entry</td></tr>
+  <tr><td>Log only</td><td>An estimate: when each step first and last logged, and which logged errors. A log doesn't say how a step ended or what it waited for, so there is no result and no graph</td></tr>
+</table></div>
+<p><strong>Playing it.</strong> It opens at the end of the run. Play it at 10 to 300 times the speed, drag along the top of the timeline to any moment, or go to the next event or the next failure; long stretches where nothing starts or ends are hurried through (the lightning button turns that off). Each step shows its state at that moment in the graph, on the timeline and in its panel. Nothing moves while it is paused, or at all when your system asks for reduced motion.</p>
+<ul>
+  <li><strong>The graph</strong> draws an open group as a box round its steps and a loop as its items. Folding, selecting and pointing work in the graph and on the timeline at once. A group inside a group opens on its own, with the path back above it.</li>
+  <li><strong>The timeline</strong> has a row for each step: hatched while it waits for its pod (about right, never exact), numbered by try, a red mark where something failed. Zoom in on a long run with <kbd>+</kbd>.</li>
+  <li><strong>The step's panel</strong> follows the step that is running until you pick one: when it started, how long it took, Argo's message, and its log split by try. A group's panel lists its steps, failed ones first.</li>
+  <li><strong>Critical path</strong> brings out the steps that set how long the run took, with each one's share: making any other step faster would not have ended the run sooner.</li>
+  <li><strong>A run still going</strong> plays up to its last update. Get its status again and give it with <strong>Update status…</strong>.</li>
+</ul>
+<p>In a run of more than 100 steps only what failed starts open. The player's keys are under <a href="shortcuts.html#replay">Keyboard shortcuts</a>. The <a href="argo.html#replay">Argo view</a> plays the same run beside its workflow. The run and its place are kept in the tab's memory only.</p>
+
 <h2 id="pins">Pins<a class="anchor" href="#pins">#</a></h2>
 <p>Pin the entries that matter while you investigate: <kbd>P</kbd> on the selected row, the pin at the start of a row, or <strong>Pin</strong> in the entry. <strong>Pins</strong> shows where they sit in the run (a pin there goes to its entry), then a card for each in time order, with a note; <kbd>[</kbd> and <kbd>]</kbd> go from pin to pin, and the strip beside the scrollbar marks them. <strong>Copy pins as text</strong> or <strong>Copy as Markdown</strong>, beside the views, gives a short report — time, level, source, message and your notes — for a ticket or a chat, with likely secrets masked. Pins are kept in the tab's memory only; they are cleared when files are added to or removed from the tab.</p>
 

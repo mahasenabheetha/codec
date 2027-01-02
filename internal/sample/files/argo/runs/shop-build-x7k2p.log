@@ -1,0 +1,30 @@
+shop-build-x7k2p-run-1899402936: {"time": "2026-12-01T09:30:05.200Z", "level": "info", "msg": "cloning shop, 212 files"}
+shop-build-x7k2p-run-1899402936: {"time": "2026-12-01T09:30:12.600Z", "level": "info", "msg": "at tag v1.4.2, commit 4be19c2"}
+shop-build-x7k2p-run-3345339978: {"time": "2026-12-01T09:30:20.300Z", "level": "info", "msg": "go test ./..."}
+shop-build-x7k2p-run-300599623: {"time": "2026-12-01T09:30:21.000Z", "level": "info", "msg": "checking 214 files"}
+shop-build-x7k2p-run-3345339978: {"time": "2026-12-01T09:30:38.900Z", "level": "info", "msg": "cart: 48 tests passed"}
+shop-build-x7k2p-run-300599623: {"time": "2026-12-01T09:30:44.300Z", "level": "warn", "msg": "cart/total.go:81: this function is long (94 lines)"}
+shop-build-x7k2p-run-300599623: {"time": "2026-12-01T09:30:55.700Z", "level": "info", "msg": "no errors, 1 warning"}
+shop-build-x7k2p-run-3345339978: {"time": "2026-12-01T09:31:01.400Z", "level": "info", "msg": "orders: 112 tests passed"}
+shop-build-x7k2p-run-3345339978: {"time": "2026-12-01T09:31:13.000Z", "level": "warn", "msg": "payments: sandbox answered after 4.8 s"}
+shop-build-x7k2p-run-3345339978: {"time": "2026-12-01T09:31:30.100Z", "level": "error", "msg": "payments: TestRefund: no answer from the sandbox in 10 s"}
+shop-build-x7k2p-run-3345339978: {"time": "2026-12-01T09:31:30.900Z", "level": "error", "msg": "1 of 318 tests failed"}
+shop-build-x7k2p-run-3814966215: {"time": "2026-12-01T09:31:42.200Z", "level": "info", "msg": "go test ./..."}
+shop-build-x7k2p-run-3814966215: {"time": "2026-12-01T09:32:00.800Z", "level": "info", "msg": "cart: 48 tests passed"}
+shop-build-x7k2p-run-3814966215: {"time": "2026-12-01T09:32:23.700Z", "level": "info", "msg": "orders: 112 tests passed"}
+shop-build-x7k2p-run-3814966215: {"time": "2026-12-01T09:32:51.500Z", "level": "info", "msg": "payments: 158 tests passed"}
+shop-build-x7k2p-run-3814966215: {"time": "2026-12-01T09:33:06.800Z", "level": "info", "msg": "318 tests passed"}
+shop-build-x7k2p-run-1500288505: {"time": "2026-12-01T09:33:15.100Z", "level": "info", "msg": "building shop:v1.4.2"}
+shop-build-x7k2p-run-1500288505: {"time": "2026-12-01T09:33:49.400Z", "level": "info", "msg": "layer 3 of 5: go build, 31 MB"}
+shop-build-x7k2p-run-1500288505: {"time": "2026-12-01T09:34:22.000Z", "level": "info", "msg": "layer 5 of 5: static files"}
+shop-build-x7k2p-run-1500288505: {"time": "2026-12-01T09:34:41.600Z", "level": "info", "msg": "pushing"}
+shop-build-x7k2p-run-1500288505: {"time": "2026-12-01T09:34:54.200Z", "level": "info", "msg": "pushed shop:v1.4.2, 46 MB"}
+shop-build-x7k2p-run-1511496037: {"time": "2026-12-01T09:35:02.500Z", "level": "info", "msg": "helm upgrade shop charts/shop -f values-prod.yaml"}
+shop-build-x7k2p-run-1511496037: {"time": "2026-12-01T09:35:11.900Z", "level": "info", "msg": "1 of 3 pods ready"}
+shop-build-x7k2p-run-1511496037: {"time": "2026-12-01T09:35:34.200Z", "level": "warn", "msg": "shop-api: readiness probe failed: 503"}
+shop-build-x7k2p-run-1511496037: {"time": "2026-12-01T09:35:56.400Z", "level": "error", "msg": "shop-api: not ready after 45 s, rolled back"}
+shop-build-x7k2p-run-1310311704: {"time": "2026-12-01T09:36:08.700Z", "level": "info", "msg": "helm upgrade shop charts/shop -f values-prod.yaml"}
+shop-build-x7k2p-run-1310311704: {"time": "2026-12-01T09:36:18.300Z", "level": "info", "msg": "1 of 3 pods ready"}
+shop-build-x7k2p-run-1310311704: {"time": "2026-12-01T09:36:41.800Z", "level": "warn", "msg": "shop-api: readiness probe failed: 503"}
+shop-build-x7k2p-run-1310311704: {"time": "2026-12-01T09:37:05.900Z", "level": "error", "msg": "shop-api: cannot reach the database: password authentication failed"}
+shop-build-x7k2p-run-1310311704: {"time": "2026-12-01T09:37:06.600Z", "level": "error", "msg": "shop-api: not ready after 45 s, rolled back"}

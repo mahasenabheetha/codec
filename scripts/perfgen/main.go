@@ -6,10 +6,13 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/goccy/go-yaml"
 )
 
 func must(err error) {
@@ -113,6 +116,40 @@ func main() {
 			i/1000%60, i/17%60, i%1000, level, i, status, i, i*1000, i%10000)
 	}
 	write(filepath.Join(root, "logs", "app.ndjson"), lg.String())
+
+	// An Argo run of 2,000 nodes: twenty loops of 99 items, one after another.
+	var wf, next strings.Builder
+	wf.WriteString("kind: Workflow\nmetadata: {name: big-run}\nstatus:\n  nodes:\n    w: {id: w, name: big-run, type: DAG, phase: Succeeded, children: [g0]}\n")
+	for g := range 20 {
+		next.Reset()
+		if g < 19 {
+			fmt.Fprintf(&next, ", children: [g%d]", g+1)
+		}
+		at := func(s int) string { return fmt.Sprintf("2026-12-01T10:%02d:%02dZ", g*2+s/60, s%60) }
+		var items []string
+		for i := range 99 {
+			items = append(items, fmt.Sprintf("g%d-%d", g, i))
+			fmt.Fprintf(&wf, "    g%d-%d: {id: g%d-%d, boundaryID: w, name: \"big-run.task-%d(%d:x)\", displayName: \"task-%d(%d:x)\", type: Pod, templateName: work, phase: Succeeded, startedAt: %q, finishedAt: %q%s}\n",
+				g, i, g, i, g, i, g, i, at(i/10), at(60+i%50), next.String())
+		}
+		fmt.Fprintf(&wf, "    g%d: {id: g%d, boundaryID: w, name: big-run.task-%d, displayName: task-%d, type: TaskGroup, phase: Succeeded, startedAt: %q, finishedAt: %q, children: [%s]}\n",
+			g, g, g, g, at(0), at(110), strings.Join(items, ", "))
+	}
+	wf.WriteString("  phase: Succeeded\n")
+	request := func(name, text string) { // as the browser sends it
+		body, err := json.Marshal(map[string]string{"text": text})
+		if err != nil {
+			panic(err)
+		}
+		write(filepath.Join(root, "argo", name), string(body))
+	}
+	request("run.json", wf.String())
+	// The same as JSON on one line, which is how Argo compresses it.
+	line, err := yaml.YAMLToJSON([]byte(wf.String()))
+	if err != nil {
+		panic(err)
+	}
+	request("run-line.json", strings.TrimSpace(string(line)))
 
 	// A 5 MB file: Deployments and Services in one multi-document file.
 	var b strings.Builder

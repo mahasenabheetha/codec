@@ -1,76 +1,79 @@
 <script lang="ts">
-  import ErrorNote from '../../lib/components/ErrorNote.svelte'
+  import RotateCw from '@lucide/svelte/icons/rotate-cw'
   import Workflow from '@lucide/svelte/icons/workflow'
   import X from '@lucide/svelte/icons/x'
   import Button from '../../lib/components/Button.svelte'
   import Popover from '../../lib/components/Popover.svelte'
-  import { readArgoStatus } from '../../lib/api/argo'
   import { hueVar } from '../../lib/tools'
+  import { readText } from '../../lib/utils/readtext'
+  import Command from '../replay/Command.svelte'
+  import StatusProblem from '../replay/StatusProblem.svelte'
   import { useViewer } from './viewer.svelte'
 
   // An Argo run's status beside its log: `argo get <wf> -o yaml` (or
   // -o json, or kubectl get wf), opened or pasted. The Steps tab then
   // shows the whole step tree, steps that never logged too. Kept in the
-  // tab's memory only.
-  interface Props {
-    onread: () => void // a status was read: show the steps
-  }
-
-  let { onread }: Props = $props()
+  // tab's memory only. A run that was still going can be read again.
   const viewer = useViewer()
 
   let open = $state(false)
   let text = $state('')
-  let error = $state<string | null>(null)
-  let busy = $state(false)
   let picker = $state<HTMLInputElement>()
+  const run = $derived(viewer.status?.run)
+  const going = $derived(!!run && !run.finishedAt && !/^(Succeeded|Failed|Error)$/.test(run.phase ?? ''))
+  const workflows = $derived(viewer.opened?.summary.workflows ?? [])
+  const name = $derived(run?.name || (workflows.length === 1 ? workflows[0] : '<workflow>'))
 
-  async function use(t: string, name: string) {
-    if (!t.trim()) return
-    busy = true
-    error = null
-    try {
-      viewer.status = { run: await readArgoStatus(t), name }
-      text = ''
-      open = false
-      onread()
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e)
-    } finally {
-      busy = false
-    }
+  async function use(t: string, name = '') {
+    if (!(await viewer.readStatus(t, name))) return
+    text = ''
+    open = false
+    if (viewer.tab !== 'replay') viewer.tab = 'steps'
   }
 
   async function pick(e: Event) {
-    const f = (e.currentTarget as HTMLInputElement).files?.[0]
-    ;(e.currentTarget as HTMLInputElement).value = ''
-    if (f) await use(await f.text(), f.name)
+    const input = e.currentTarget as HTMLInputElement
+    const f = input.files?.[0]
+    input.value = ''
+    if (f) await use(await readText(f), f.name)
   }
 
   const tone = (phase = '') => (/^(Failed|Error)$/.test(phase) ? 'err' : phase === 'Succeeded' ? 'ok' : 'muted')
 </script>
 
-{#if viewer.status}
-  {@const r = viewer.status.run}
+{#snippet give()}
+  <div class="panel">
+    <p>{going ? 'This run was still going when its status was saved. Run the command again and give the new result.' : "The run's status beside its log: when each step ran and how it ended, its exit code and Argo's message, the ones that never logged too."}</p>
+    <Command text="argo get {name} -n {run?.namespace ?? '<namespace>'} -o yaml" />
+    <Button size="sm" onclick={() => picker?.click()} disabled={viewer.reading}>Open a file…</Button>
+    <input bind:this={picker} type="file" accept=".yaml,.yml,.json,.txt" hidden onchange={pick} />
+    <textarea bind:value={text} rows="6" placeholder="…or paste it here" aria-label="Workflow status"></textarea>
+    {#if open && viewer.problem}<StatusProblem {...viewer.problem} />{/if}
+    <div class="actions"><Button size="sm" variant="primary" disabled={!text.trim() || viewer.reading} onclick={() => use(text)}>Use</Button></div>
+  </div>
+{/snippet}
+
+{#if viewer.status && run}
   <span class="chip hued" style:--tool={hueVar('teal')} title="The run's status, from {viewer.status.name}">
     <Workflow size={12} />
-    <span class="chip-name">{r.name || viewer.status.name}</span>
-    {#if r.phase}<span class="phase {tone(r.phase)}">{r.phase}</span>{/if}
-    <button type="button" class="chip-x" aria-label="Remove the workflow status" onclick={() => (viewer.status = null)}><X size={12} /></button>
+    <span class="chip-name">{run.name || viewer.status.name}</span>
+    {#if run.phase}<span class="phase {tone(run.phase)}">{run.phase}</span>{/if}
+    <button type="button" class="chip-x" aria-label="Remove the workflow status" onclick={() => viewer.clearStatus()}><X size={12} /></button>
   </span>
+  {#if going}
+    <Popover side="bottom" align="start" bind:open>
+      {#snippet trigger(props)}
+        <Button {...props} size="sm" variant="ghost" tone="open" icon={RotateCw}>Update status…</Button>
+      {/snippet}
+      {@render give()}
+    </Popover>
+  {/if}
 {:else}
   <Popover side="bottom" align="end" bind:open>
     {#snippet trigger(props)}
       <Button {...props} size="sm" variant="ghost" tone="open" icon={Workflow}>Workflow status…</Button>
     {/snippet}
-    <div class="panel">
-      <p>The run's status beside its log: the output of <code>argo get &lt;workflow&gt; -o yaml</code> (or <code>-o json</code>, or <code>kubectl get wf</code>). Steps then show their phase, exit code and Argo's message, the ones that never logged too.</p>
-      <Button size="sm" onclick={() => picker?.click()} disabled={busy}>Open a file…</Button>
-      <input bind:this={picker} type="file" accept=".yaml,.yml,.json,.txt" hidden onchange={pick} />
-      <textarea bind:value={text} rows="6" placeholder="…or paste it here" aria-label="Workflow status"></textarea>
-      {#if error}<ErrorNote message={error} inline />{/if}
-      <div class="actions"><Button size="sm" variant="primary" disabled={!text.trim() || busy} onclick={() => use(text, 'pasted text')}>Use</Button></div>
-    </div>
+    {@render give()}
   </Popover>
 {/if}
 

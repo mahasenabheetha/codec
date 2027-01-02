@@ -186,5 +186,22 @@ for (const theme of Object.keys(themes)) {
   }
 }
 
+// A replay (3.14.0): each state's word and icon, its colour with a quarter
+// of the text's, on its own soft fill; the text in an estimated bar, and
+// in a suspended one with Tool colours off (the other bars' colours are
+// checked above); and a link gone along, a line on the graph's ground.
+for (const theme of Object.keys(themes)) {
+  const t = themes[theme]
+  const min = theme === 'contrast' ? 7 : 4.5
+  const bg = color(t, '--bg-2')
+  for (const s of [...status, '--accent', '--hue-violet', '--fg-1', '--fg-2']) {
+    const c = color(t, s)
+    pair(theme, mixed(c, color(t, '--fg-0'), 0.75), `${s}, a quarter of the text's,`, mixed(c, bg, parseFloat(t['--soft']) / 100), 'its state', min)
+  }
+  pair(theme, color(t, '--fg-0'), '--fg-0', mixed(color(t, '--accent'), bg, 0.3), 'an estimated bar', min)
+  check(theme, '--accent-fg', '--fg-1', min)
+  pair(theme, mixed(color(t, '--ok'), color(t, '--border-strong'), 0.65), 'a link gone along', color(t, '--bg-1'), '--bg-1', 3)
+}
+
 console.log(failed ? `${failed} pair(s) fail` : `All contrast pairs pass in ${Object.keys(themes).join(', ')}.`)
 process.exit(failed ? 1 : 0)

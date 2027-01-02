@@ -182,7 +182,9 @@ Budgets (measured with `scripts/perf.sh`, fixtures from
 typed ≤ 10 s, Go to file ≤ 100 ms per key, lint of 6,000 files ≤ 30 s;
 5 MB file shown ≤ 2 s, typing ≤ 16 ms per key; 500-document chart render
 ≤ 2 s; a 100k-line ECS log opened ≤ 1 s, a query or page ≤ 100 ms
-(3.1.0: 0.55 s, 3–27 ms). Results at 2.0: `docs/architecture.html#performance`. Mechanisms:
+(3.1.0: 0.55 s, 3–27 ms); a 2,000-node Argo run's status read ≤ 300 ms;
+a replay of 300 steps at 60 frames a second (3.14.0: 307 steps, all
+open, 60). Results at 2.0: `docs/architecture.html#performance`. Mechanisms:
 parallel document parsing (≥ 16 docs), windowed trees (> 300 rows)
 and lists (`VirtualList`, > 150 rows),
 outline trimming, background classification, schema downloads started
@@ -228,7 +230,23 @@ Files over 8 MB are not listed or read.
   resolve templateRef across the folder's Argo files. `POST
   /argo/status` {text} → a run's step tree from `argo get -o yaml|json`
   (nodes in tree order with phase, times, exit code, message and each
-  pod's name), for the Log viewer; nothing is kept.
+  pod's name), for the Log viewer, and its `flow` for a replay (steps
+  inside groups and loops with their tries, and which sibling waited for
+  which, the critical path and the step count); nothing is kept. Text
+  that holds no run is a 422 with a title (what it is) and a detail (what
+  to do next), both `argo.StatusError`. A log tab can hold a run without
+  its log, or wait for one (`LogViewer.runOnly`, `wantsStatus`). A replay's
+  state at any second is a pure function of it (`replay/state.ts`), and so
+  is all that `features/replay` draws, its graph too: the shared `Graph`
+  lays out nodes, lanes and boxes once (`lib/utils/graphlayout.ts`, pure),
+  and what each node says comes apart from that (`now`), so nothing is
+  laid out again while playing; where the run and its log come from
+  is the caller's part (`logs/LogReplay.svelte`). Without a status the
+  run is an estimate from the log's steps (`fromLog`, `logs/runs.ts`),
+  whose states only say what was logged. The Argo view plays the
+  same component (`argo/ArgoReplay.svelte`): runs are always the Log
+  viewer's tabs, and `argo/runs.svelte.ts` picks the one that fits the
+  workflow, for its graph's colours and its Replay alike.
   CI: `POST /ci/analyze` {path, params, overrides} → stages, jobs
   (steps, matrix, effective config with origins), edges, includes,
   problems; `/yaml/hover|definition|analyze` follow includes and

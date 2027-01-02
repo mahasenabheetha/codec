@@ -3,12 +3,11 @@
 
 import type { ArgoRun, ArgoRunNode } from '../../lib/api/argo'
 import type { LogStep, LogTally } from '../../lib/api/logs'
+import { podOf } from './pods'
 import { term } from './terms'
 
 /** What the log has for a status node, and the query that shows it. */
 export type Found = LogTally & { step: LogStep; filter: string }
-
-const podOf = (source: string) => source.replace(/^pods?\//, '').split('/')[0]
 
 /** A retry's attempt ("deploy(1)") or a loop's item ("deploy(0:eu)"). */
 export const attempt = (n: ArgoRunNode) => /\(\d+(:[^)]*)?\)$/.test(n.displayName)

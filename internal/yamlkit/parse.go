@@ -41,7 +41,11 @@ func Parse(content []byte) *File {
 		})
 	}
 
-	p := &parseState{src: src, masked: mask(src, spans), li: li, spans: spans}
+	p := &parseState{src: src, masked: src, li: li, maskedLi: li, spans: spans}
+	if len(spans) > 0 {
+		p.masked = mask(src, spans)
+		p.maskedLi = newLineIndex(p.masked)
+	}
 	chunks := p.splitDocuments()
 	results := make([]chunkResult, len(chunks))
 	eachChunk(len(chunks), func(i int) { results[i] = p.parseChunk(chunks[i], i) })
@@ -112,7 +116,9 @@ type parseState struct {
 	src    []byte // content without BOM
 	masked []byte // src with expressions masked; same length and lines
 	li     *lineIndex
-	spans  []exprSpan
+	// maskedLi is li for masked, whose columns can differ.
+	maskedLi *lineIndex
+	spans    []exprSpan
 }
 
 // chunkResult is one parsed document and the problems found in it.
@@ -511,27 +517,25 @@ func (c *converter) scalarStart(t *token.Token) Pos {
 	if i := strings.IndexByte(text, '\n'); i >= 0 {
 		text = strings.TrimRight(text[:i], " \t\r")
 	}
-	line := c.p.lineIn(c.p.masked, p.Line)
-	if text == "" || !strings.Contains(line, text) {
+	if text == "" {
 		return p
 	}
-	best := -1
-	for from := 0; ; {
-		i := strings.Index(line[from:], text)
-		if i < 0 {
-			break
-		}
-		col := utf8.RuneCountInString(line[:from+i]) + 1
-		if col > p.Col && best >= 0 {
-			break
-		}
-		best = col
-		if col >= p.Col {
-			break
-		}
-		from += i + 1
+	// goccy's column counts masked characters, which can be more than
+	// the text has; the bytes are the same in both.
+	from, to := c.p.li.starts[p.Line-1], len(c.p.masked)
+	if p.Line < c.p.li.lines() {
+		to = c.p.li.starts[p.Line] - 1
 	}
-	return c.p.li.at(p.Line, best)
+	line := bytes.TrimSuffix(c.p.masked[from:to], []byte("\r"))
+	near := c.p.maskedLi.at(p.Line, p.Col).Offset - from
+	i := bytes.LastIndex(line[:min(near+len(text), len(line))], []byte(text))
+	if i < 0 {
+		i = bytes.Index(line, []byte(text))
+	}
+	if i < 0 {
+		return p
+	}
+	return c.p.li.pos(from + i)
 }
 
 func (c *converter) scalar(t *token.Token) *Node {

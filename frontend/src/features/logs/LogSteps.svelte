@@ -132,15 +132,21 @@
   const stats = $derived.by((): Stat[] =>
     run
       ? [
-          { label: 'Succeeded', n: pods.filter((n) => n.phase === 'Succeeded').length, tone: 'ok' },
-          { label: 'Failed', n: pods.filter((n) => failed(n.phase)).length, tone: 'err' },
-          { label: 'Skipped', n: pods.filter((n) => skipped(n.phase)).length, tone: 'neutral' },
+          { label: 'Pods succeeded', n: pods.filter((n) => n.phase === 'Succeeded').length, tone: 'ok' },
+          { label: 'Pods failed', n: pods.filter((n) => failed(n.phase)).length, tone: 'err' },
+          { label: 'Pods skipped', n: pods.filter((n) => skipped(n.phase)).length, tone: 'neutral' },
         ]
       : [
           { label: 'With errors', n: steps.filter((st) => st.errors > 0).length, tone: 'err' },
           { label: 'Clean', n: steps.filter((st) => st.errors === 0).length, tone: 'ok' },
         ],
   )
+  // The run's size, as the tab and a replay count it: a loop is one step.
+  const size = $derived.by(() => {
+    if (!run) return ''
+    const { steps: n, withItems: all } = run.flow.count
+    return `${count(n)} ${n === 1 ? 'step' : 'steps'}${all > n ? `, ${count(all)} with loop items` : ''}`
+  })
   const statOf = $derived(Math.max(run ? pods.length : steps.length, 1))
   const runTone = $derived(run ? (failed(run.phase) ? 'err' : run.phase === 'Succeeded' ? 'ok' : 'info') : undefined)
   const RunIcon = $derived(runTone === 'err' ? CircleX : runTone === 'ok' ? CircleCheck : runTone ? LoaderCircle : WorkflowIcon)
@@ -209,6 +215,7 @@
           <span class="cap">Run phase</span>
           <span class="big {runTone}">{run.phase ?? 'Unknown'}</span>
           <span class="sub" title={run.message}>{run.name}{run.startedAt ? ` · took ${took(run.startedAt, run.finishedAt)}` : ''}</span>
+          <span class="sub">{size}</span>
         {:else}
           <span class="cap">{s?.workflows?.length ? 'Workflow' : 'Steps'}</span>
           <span class="big">{count(steps.length)} {steps.length === 1 ? 'step' : 'steps'}</span>
@@ -233,12 +240,12 @@
   </div>
 
   <div class="pane">
-    <div class="head row" class:tree={!!run}>
-      <span>Step</span>{#if run}<span>Phase</span>{/if}
-      <span class="ticks">{#each ticks as k, j (j)}<span>{k}</span>{/each}</span>
-      <span>Took</span>{#if run}<span>Exit</span>{/if}<span>Entries</span><span>Errors</span><span></span>
-    </div>
     <div class="list">
+      <div class="head row" class:tree={!!run}>
+        <span>Step</span>{#if run}<span>Phase</span>{/if}
+        <span class="ticks">{#each ticks as k, j (j)}<span>{k}</span>{/each}</span>
+        <span>Took</span>{#if run}<span>Exit</span>{/if}<span>Entries</span><span>Errors</span><span></span>
+      </div>
       {#each tree as { n, depth, step, kids, open } (n.id)}
         {@const b = bar(n.startedAt, n.finishedAt)}
         {@const Icon = nodeIcon(n)}
@@ -407,9 +414,12 @@
     min-height: 0;
     overflow: auto;
   }
+  /* Every row is a grid of its own, so each column has a set width: one
+     sized by what is in it would put the rows out of line. */
   .row {
+    --tail: 80px 70px 96px 76px;
     display: grid;
-    grid-template-columns: minmax(160px, 260px) minmax(120px, 1fr) 64px 70px minmax(60px, auto) auto;
+    grid-template-columns: minmax(160px, 260px) minmax(120px, 1fr) var(--tail);
     gap: var(--s-3);
     align-items: center;
     min-height: calc(var(--control-h) + var(--s-2));
@@ -418,9 +428,14 @@
     border-bottom: 1px solid var(--border);
   }
   .row.tree {
-    grid-template-columns: minmax(160px, 260px) 96px minmax(120px, 1fr) 64px 40px 70px minmax(60px, auto) auto;
+    grid-template-columns: minmax(160px, 260px) 96px minmax(120px, 1fr) 80px 40px 70px 96px 76px;
   }
+  /* In the list, so a scroll bar narrows it with the rows. */
   .head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--bg-2);
     min-height: 0;
     padding-block: var(--s-2);
     font-size: var(--fs-xs);
@@ -479,8 +494,13 @@
   .failed .label {
     color: var(--err);
   }
+  /* Its name comes first when there isn't room for both. */
   .type {
-    flex: none;
+    flex: 0 1000 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: var(--fs-xs);
     color: var(--fg-2);
   }

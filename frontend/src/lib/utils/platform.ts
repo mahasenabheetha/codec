@@ -11,6 +11,8 @@ const macSymbols: Record<string, string> = {
   shift: '⇧',
   enter: '↵',
   escape: 'Esc',
+  arrowleft: '←',
+  arrowright: '→',
 }
 
 const otherNames: Record<string, string> = {
@@ -20,11 +22,14 @@ const otherNames: Record<string, string> = {
   shift: 'Shift',
   enter: 'Enter',
   escape: 'Esc',
+  arrowleft: '←',
+  arrowright: '→',
 }
 
 /** Split "Mod+Shift+K" into display keys for the current platform. */
 export function shortcutKeys(combo: string): string[] {
   const names = isMac ? macSymbols : otherNames
+  if (combo === '+') return ['+']
   return combo.split('+').map((part) => {
     const k = part.trim().toLowerCase()
     return names[k] ?? (k.length === 1 ? k.toUpperCase() : part)

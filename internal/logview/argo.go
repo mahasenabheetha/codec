@@ -30,8 +30,12 @@ type StepStat struct {
 	// 0 when it says nothing.
 	Took float64 `json:"took,omitempty"`
 	Tally
-	PodStats []PodStat `json:"podStats,omitempty"` // the first 50
+	PodStats []PodStat `json:"podStats,omitempty"` // the first maxPodStats
 }
+
+// maxPodStats keeps the summary small when a loop makes thousands of
+// pods; a run replayed wants each of a few hundred on its own.
+const maxPodStats = 1000
 
 // PodStat is what one pod (one source) of a step logged.
 type PodStat struct {
@@ -253,7 +257,7 @@ func (l *Log) stepStats() []StepStat {
 		k, ok := pods[r.step][r.source]
 		if !ok {
 			k = -1
-			if len(s.PodStats) < 50 {
+			if len(s.PodStats) < maxPodStats {
 				k = len(s.PodStats)
 				s.PodStats = append(s.PodStats, PodStat{Name: l.strs[r.source]})
 			}

@@ -107,10 +107,19 @@ values) on the favicon, PWA and desktop icons, the docs and the rail.
 **3.11.0** (the system, the shell and the workspace) and **3.12.0**
 (the views) are released (see [Done](#done)); their plans are in git
 history. So is **3.13.0** (small things from use, decision 107), with its
-fixes in 3.13.1 and 3.13.2.
+fixes in 3.13.1 and 3.13.2, and **3.14.0** (Replay, decision 108).
+
+Next is **3.15.0**: the Regex machine, a pattern drawn and stepped
+through. Its plan is still to be written.
 
 ### Later
 The rest of "Next", picked up when it fits.
+
+Left from 3.14.0's Replay: whether `argo get -o yaml` gives the step
+details of a run so big that the cluster keeps them compressed or in a
+database, to check on a real one (the message that recommends it relies
+on it); what-if sliders (a step faster, a retry less); Ansible runs in
+the same player.
 
 Left from the 3.12.0 review, small: Kustomize marks a layer "base"
 when the base it names was already reached through another layer (a
@@ -127,7 +136,7 @@ merged into the shared ones; a filter and a reset for lint rules in
 Settings; Base64, JWT and Smart paste as Send-to targets.
 
 Ideas from the 3.10.1 review: what-if diff on a graph (nodes added,
-removed or skipped by a parameter); a run replayed over the Argo or
+removed or skipped by a parameter); a run replayed over the
 Ansible graph; one value traced from Argo CD to Helm values to the
 rendered manifest; a pin in the Log viewer that restores its query,
 range and highlights; a cron schedule on the time-zone strip; recipes
@@ -177,6 +186,7 @@ script or a Makefile target.
 
 | Version | Items |
 |---|---|
+| 3.14.0 | Replay (decision 108): an Argo run played back in the Log viewer and the Argo view, from its status, its log or both: graph, timeline, step panel and log at any moment; tries, waits, groups, loops and the critical path; estimated from a log alone; a sample run. The status reader keeps links and groups and says what is wrong with a file; JSON on one long line read quickly; Mermaid 13 |
 | 3.13.2 | Time → Zones: "now" current at once, as the tab shows, as each minute turns and when the window comes back; dependency updates (Wails v3.2.0-nightly.20261205, `golang.org/x/net` v0.64.0 for a govulncheck finding, other Go modules, 16 frontend packages) |
 | 3.13.1 | Scripts inside YAML: no freeze when a long script has blank lines in it (touching line ranges merged for the shell parser); Argo container `args` coloured as the script they are when the command comes from `templateDefaults`, in the editor and the step's template |
 | 3.13.0 | Small things from use (decision 107): the Outline's count beside its key again; Time → Durations, any common way in (seconds, `1h30m`, `1:30:00`, ISO 8601, or by parts) and out in words, every unit, a clock, Go/Kubernetes, ISO 8601 and .NET, with when it ends if started now; the open folder's Git branch in the Explorer and above an open file, read from `.git/HEAD`; scripts inside YAML (`run:`, `script:`, Argo `script.source`, `sh -c`, Compose, Ansible, ConfigMap files of code) coloured in their own language in the editor, Argo's step template, pipeline and Compose effective configuration and Helm's rendered manifests |

@@ -38,6 +38,25 @@
       items: [['Space', 'Start, pause or resume']],
     },
     {
+      title: 'In a replay',
+      items: [
+        ['Space', 'Play or pause'],
+        ['Shift+ArrowLeft', 'Previous event'],
+        ['Shift+ArrowRight', 'Next event'],
+        ['N', 'Next failure'],
+        ['C', 'Critical path'],
+        ['F', 'Follow the step that is running'],
+        ['G', 'Show or hide the graph'],
+        ['L', 'Enlarge the log'],
+        ['Q', 'Skip quiet time'],
+        ['R', 'Choose another run'],
+        ['+', 'Zoom in'],
+        ['-', 'Zoom out'],
+        ['0', 'Fit the whole run'],
+        ['Escape', 'Back: normal size, or out of a group'],
+      ],
+    },
+    {
       title: 'In the explorer',
       items: [
         ['Ctrl+Space', 'Select a file (also Mod+click)'],

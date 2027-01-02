@@ -33,7 +33,7 @@ interface Parsed {
 
 function parse(combo: string): Parsed {
   const parts = combo.split('+').map((p) => p.trim().toLowerCase())
-  const key = parts[parts.length - 1]
+  const key = parts[parts.length - 1] || '+' // the plus key itself: "+"
   return {
     mod: parts.includes('mod'),
     alt: parts.includes('alt'),
@@ -52,7 +52,8 @@ function eventKey(e: KeyboardEvent): string {
 
 function matches(p: Parsed, e: KeyboardEvent): boolean {
   const mod = isMac ? e.metaKey : e.ctrlKey
-  if (p.key === '?') return e.key === '?' && !mod && !e.altKey
+  // Shift or not depends on the keyboard.
+  if (p.key === '?' || p.key === '+') return e.key === p.key && !mod && !e.altKey
   return (
     mod === p.mod &&
     e.altKey === p.alt &&

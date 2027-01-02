@@ -23,11 +23,14 @@
      *  that keeps its width when the window changes, and gives the rest
      *  to the second pane. Stacked, the share (`initial`) applies. */
     px?: number
+    /** Leaves the first pane and the divider out; the second stays as it
+     *  is, where drawing it apart would start it again. */
+    alone?: boolean
     first: Snippet
     second: Snippet
   }
 
-  let { id, initial = 0.5, initialStacked, min = 180, direction = 'auto', stackBelow = 760, flush = false, px, first, second }: Props = $props()
+  let { id, initial = 0.5, initialStacked, min = 180, direction = 'auto', stackBelow = 760, flush = false, px, alone = false, first, second }: Props = $props()
 
   // A pane's identity is fixed for its lifetime, so the key is read once.
   const key = untrack(() => `codec:split:${id}`)
@@ -129,6 +132,7 @@
 </script>
 
 <div class="split" class:stacked class:dragging class:flush bind:this={container}>
+  {#if !alone}
   <div class="pane" class:fixed style="flex-basis: {fixed ? clampPx(width) + 'px' : ratio * 100 + '%'}">{@render first()}</div>
   <!-- A focusable separator is the WAI-ARIA "window splitter" pattern;
        Svelte's a11y lint doesn't recognise it as interactive. -->
@@ -153,6 +157,7 @@
     <span class="grip" aria-hidden="true"></span>
     {#if dragging}<span class="share" aria-hidden="true"><Badge tone="accent" solid>{Math.round(ratio * 100)}%</Badge></span>{/if}
   </div>
+  {/if}
   <div class="pane" style="flex-basis: {fixed ? '0' : (1 - ratio) * 100 + '%'}">{@render second()}</div>
 </div>
 

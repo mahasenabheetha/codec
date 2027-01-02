@@ -6,10 +6,76 @@ All notable changes to codec are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.14.0] - 2027-01-02
+
+Replay: an Argo run played back, from its status, its log or both.
+
+### Added
+
+- **Workflow status** reads a big run as `kubectl get wf` prints it,
+  with its step details compressed.
+- **Replay** plays an Argo run back: a tab beside Steps in the Log
+  viewer for a workflow's log and its status. Every step on one
+  timeline, with its wait for a pod, its tries and its failures; play it
+  at 10 to 300 times the speed, drag to any moment, or jump to the next
+  event or failure. The step's log beside it reads up to that moment.
+  - **The graph** above it shows the same moment: each step's state and
+    how far along it is, with an open group as a box round its steps.
+    Folding, selecting and pointing at a step work in both at once.
+  - **Big runs** open to what failed: a loop shows its failed items by
+    name, the others one click away, then every item as a cell. A group
+    inside a group opens on its own, with the path back above it.
+  - **A group's panel** says how many of its steps are done, which was
+    the slowest, and lists them: failed first, then running, then slowest.
+  - **Critical path** brings out the steps that set how long the run
+    took, and lists each one's share of it.
+  - **No log needed**: open, drop or paste a run's status by itself, or
+    choose **Replay an Argo run…**, which shows the command that gets it.
+    Its log can be added before or after.
+  - **Only the log?** Replay estimates the run from it: when each step
+    first and last logged, and which logged errors. It says what a log
+    can't tell, such as results, waits and the graph, and shows them once
+    the run's status is added.
+  - **A run still going** plays up to its last update, and **Update
+    status…** takes a newer one. With several runs loaded, the run's name
+    (or `R`) changes between them.
+  - **In the Argo view** too: **Workflow** and **Replay** in its header.
+    It plays the run from the Log viewer that fits the workflow best, or
+    one given there, and each step links to its template.
+  - **Motion** shows what happens as it plays: a ring as a step ends, a
+    turn as it is tried again, a light along the link to the next. None
+    while paused, after a jump or with reduced motion.
+  - **By keyboard**: the timeline's steps are one Tab stop with the
+    arrow keys from there, and a jump says what happened at that moment.
+- The sample has a failed run to replay, with its log:
+  `argo/runs/shop-build-x7k2p.json`. **Open in Log viewer** in the
+  explorer's menu takes `.json` files too; a run's status opens in
+  Replay, with the log of the same name when there is one.
+- The **Steps** tab says how many steps a run has: groups don't count,
+  and a loop is one step, with its items counted apart.
+
+### Fixed
+
+- JSON on one long line no longer keeps codec busy: a 130 KB workflow
+  status that wasn't read after 15 seconds now takes well under one.
+- The **Argo view** coloured by a run no longer says that the entrypoint
+  and the exit handler didn't run.
+- The columns of the **Steps** table line up with their headings, and a
+  step's type no longer hides its name.
+- Files saved with Windows PowerShell's `>` (UTF-16) open in **Workflow
+  status** and in Text & data's diff.
+- **Workflow status** says what is wrong with a file it can't use:
+  another kind of object, a workflow that hasn't run, one cut off
+  partway, or one whose step details the cluster keeps elsewhere. Each
+  message says what to do next, with the command where there is one.
+
 ### Changed
 
+- The **Argo view** is in Argo's own colour, as its tab is.
 - Mermaid 13 draws the diagrams. codec now runs it at its stricter
   security level with images in labels off.
+- Dependency updates: Wails v3.3.0-nightly.20261227, other Go modules
+  and the frontend packages.
 
 ## [3.13.2] - 2026-12-15
 

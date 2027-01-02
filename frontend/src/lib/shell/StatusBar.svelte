@@ -115,7 +115,7 @@
     {:else if routeKustomize(router.path) !== null}
       <span class="ctx"><span class="text">{routeKustomize(router.path)} · built in-process like kubectl kustomize; remote bases not supported</span></span>
     {:else if routeArgo(router.path) !== null}
-      <span class="ctx"><span class="text">{routeArgo(router.path)} · resolved without a cluster; run-time values stay as written</span></span>
+      <span class="ctx"><span class="text">{routeArgo(router.path)} · {layout.lensNote || 'resolved without a cluster; run-time values stay as written'}</span></span>
     {:else if routeCI(router.path) !== null}
       <span class="ctx"><span class="text">{routeCI(router.path)} · local includes and templates followed; remote ones listed, never fetched</span></span>
     {:else if routeCompose(router.path) !== null}

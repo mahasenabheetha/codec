@@ -2,6 +2,7 @@
   import ClipboardPaste from '@lucide/svelte/icons/clipboard-paste'
   import FilePlus from '@lucide/svelte/icons/file-plus'
   import FileUp from '@lucide/svelte/icons/file-up'
+  import History from '@lucide/svelte/icons/history'
   import List from '@lucide/svelte/icons/list'
   import Button from '../../lib/components/Button.svelte'
   import Dialog from '../../lib/components/Dialog.svelte'
@@ -10,12 +11,14 @@
   import { toolById } from '../../lib/tools'
   import { samples } from '../shared/samples'
   import ToolLayout from '../shared/ToolLayout.svelte'
-  import { toolStatus } from '../shared/tool.svelte'
+  import { toolCommands, toolStatus } from '../shared/tool.svelte'
   import WorkTabStrip from '../shared/WorkTabStrip.svelte'
-  import { freeNumber, workTabShortcuts } from '../shared/worktabs.svelte'
+  import { workTabShortcuts } from '../shared/worktabs.svelte'
   import { count } from './format'
   import LogTab from './LogTab.svelte'
-  import { logTabs, sourceName, type LogViewer } from './viewer.svelte'
+  import { readText } from '../../lib/utils/readtext'
+  import { headSize, isArgoText } from './runtext'
+  import { logFiles, logTabs, sourceName, type LogViewer } from './viewer.svelte'
 
   // Structured logs of any common format, read on the server and held
   // there in memory (decision 86). Each log opened is a tab of its own
@@ -43,17 +46,36 @@
     adding = add
     picker?.click()
   }
-  function openFiles(files: FileList | File[] | null | undefined, add = false) {
+  // The tab takes a log or a run's status: it has neither, or just the run.
+  const waiting = $derived(!!cur?.runOnly)
+
+  // A run's status among the files is known by how it begins. It joins
+  // the log it came with, or the tab it is added to; else it is a run of
+  // its own. Where a status is asked for, any YAML is taken as one, so a
+  // wrong file says what it is.
+  async function openFiles(files: FileList | File[] | null | undefined, add = false) {
     const list = [...(files ?? [])]
-    if (list.length) logTabs.open(list.map((file) => ({ kind: 'file', file })), add)
+    if (!list.length) return
+    const at = cur
+    const asking = !!at?.wantsStatus
+    const isRun = await Promise.all(
+      list.map(async (f) => (asking && /\.ya?ml$/i.test(f.name)) || (!/\.(gz|zip)$/i.test(f.name) && isArgoText(await readText(f.slice(0, headSize))))),
+    )
+    const logs = list.filter((_, i) => !isRun[i])
+    const runs = list.filter((_, i) => isRun[i])
+    let to = add || asking ? at : undefined
+    if (logs.length) to = logTabs.open(logs.map((file) => ({ kind: 'file', file })), add || !!at?.runOnly)
+    for (const f of runs) {
+      const text = await readText(f)
+      if (to) to.replay(text, f.name)
+      else logTabs.openRun(text, f.name)
+      to = undefined
+    }
   }
   function openPasted(text: string, add = false, name?: string) {
-    if (!text.trim()) return
-    // Pasted logs are numbered across the tabs, so tabs and chips tell
-    // them apart: the lowest number not in use ("Pasted" is the first).
-    const used = logTabs.list.flatMap((v) => v.sources.flatMap((s) => (s.kind !== 'text' ? [] : s.name === 'Pasted' ? [{ n: 1 }] : /^Pasted (\d+)$/.test(s.name) ? [{ n: Number(s.name.slice(7)) }] : [])))
-    const n = freeNumber(used)
-    logTabs.open([{ kind: 'text', name: name ?? (n === 1 ? 'Pasted' : `Pasted ${n}`), text }], add)
+    if (!isArgoText(text.slice(0, headSize))) logTabs.paste(text, add, name)
+    else if (add && cur) cur.replay(text)
+    else logTabs.openRun(text)
   }
 
   // Files dropped anywhere on the tool (Shift adds them to the current
@@ -84,7 +106,9 @@
       const text = e.clipboardData?.getData('text/plain') ?? ''
       if (text.trim()) {
         e.preventDefault()
-        openPasted(text)
+        // Where a run's status is asked for, that is what was copied.
+        if (cur?.wantsStatus) cur.replay(text)
+        else openPasted(text, !!cur?.runOnly)
       }
     }
     window.addEventListener('paste', onpaste)
@@ -99,6 +123,10 @@
   }
 
   toolStatus(() => active && !logTabs.list.length, () => ({ text: 'Ready' }))
+  toolCommands(
+    () => active,
+    () => [{ id: 'logs.replay', title: 'Log viewer: Replay an Argo run…', group: 'Log viewer', run: () => logTabs.openRun() }],
+  )
   workTabShortcuts(() => active, logTabs, () => pick(false))
   const bad = (v: LogViewer) => (v.opened?.summary.levels.error ?? 0) + (v.opened?.summary.levels.fatal ?? 0)
 </script>
@@ -111,7 +139,7 @@
     addLabel="Open logs in a new tab"
     onadd={() => pick(false)}
     {tip}
-    bad={(v) => !!v.error && !v.opened}
+    bad={(v) => !!v.error && !v.opened && !v.runOnly}
   >
     {#snippet badge(v)}
       {#if v.opened}
@@ -128,7 +156,7 @@
   type="file"
   multiple
   hidden
-  accept=".log,.txt,.json,.ndjson,.jsonl,.clef,.out,.gz,.zip,text/plain,application/json,application/gzip,application/zip"
+  accept="{logFiles},.yaml,.yml"
   onchange={(e) => {
     const input = e.currentTarget as HTMLInputElement
     openFiles(input.files, adding)
@@ -150,7 +178,7 @@
   <ToolLayout {tool} flush tabs={logTabs.list.length ? strip : undefined}>
     {#snippet meta()}Structured logs, read and folded on this machine{/snippet}
     {#snippet actions()}
-      {#if cur?.opened}
+      {#if cur?.opened || waiting}
         <Button icon={FilePlus} tone="add" onclick={() => pick(true)} title="Add logs to this tab; they are merged by time">Add to this tab…</Button>
       {/if}
       <Button icon={ClipboardPaste} tone="open" onclick={() => (pasteOpen = true)}>Paste…</Button>
@@ -166,6 +194,7 @@
           >
             <Button variant="primary" icon={FileUp} tone="open" onclick={() => pick(false)}>Open logs…</Button>
             <Button icon={ClipboardPaste} onclick={() => (pasteOpen = true)}>Paste a log…</Button>
+            <Button icon={History} onclick={() => logTabs.openRun()}>Replay an Argo run…</Button>
             <Button variant="ghost" onclick={() => openPasted(samples.logs, false, 'Sample')}>Try a sample</Button>
           </EmptyState>
         </div>
@@ -180,7 +209,7 @@
   </ToolLayout>
   {#if dropping}
     <div class="drop" aria-hidden="true">
-      {cur?.opened && shift ? 'Drop to add to this tab' : 'Drop to open in a new tab (hold Shift to add to this one)'}
+      {waiting ? (cur?.status ? 'Drop the log of this run' : "Drop the run's status, or its log") : cur?.wantsStatus ? "Drop the run's status" : cur?.opened && shift ? 'Drop to add to this tab' : 'Drop to open in a new tab (hold Shift to add to this one)'}
     </div>
   {/if}
 </div>
@@ -188,7 +217,7 @@
 <Dialog bind:open={pasteOpen} title="Paste a log" description="Any format; prefixes from argo logs, kubectl or CI are fine. It stays in memory only." width="720px">
   <textarea class="paste" bind:value={pasteText} spellcheck="false" placeholder="Paste here (Ctrl+V)"></textarea>
   <div class="paste-actions">
-    {#if cur?.opened}
+    {#if cur?.opened || waiting}
       <Button
         disabled={!pasteText.trim()}
         onclick={() => {

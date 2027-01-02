@@ -23,6 +23,9 @@ func FuzzReadStatus(f *testing.F) {
 	if b, err := os.ReadFile("testdata/status.yaml"); err == nil {
 		f.Add(b)
 	}
+	if b, err := os.ReadFile("testdata/status-nested.yaml"); err == nil {
+		f.Add(b)
+	}
 	f.Add([]byte(`{"status":{"nodes":{"a":{"id":"a","name":"a","children":["b","a"]},"b":{"id":"b","children":["a"]}}}}`))
 	f.Fuzz(func(t *testing.T, in []byte) {
 		r, err := ReadStatus(in)
@@ -37,6 +40,24 @@ func FuzzReadStatus(f *testing.F) {
 			seen[n.ID] = true
 			if k > 0 && n.Depth > r.Nodes[k-1].Depth+1 || n.Depth < 0 {
 				t.Fatalf("node %q at depth %d after %d", n.ID, n.Depth, r.Nodes[k-1].Depth)
+			}
+		}
+		// Each step once, after its parent; links join siblings.
+		parent := map[string]string{}
+		for _, s := range r.Flow.Steps {
+			if _, twice := parent[s.ID]; twice {
+				t.Fatalf("step %q twice", s.ID)
+			}
+			if _, ok := parent[s.Parent]; !ok && s.Parent != "" {
+				t.Fatalf("step %q before its parent %q", s.ID, s.Parent)
+			}
+			parent[s.ID] = s.Parent
+		}
+		for _, l := range r.Flow.Links {
+			x, ok1 := parent[l[0]]
+			y, ok2 := parent[l[1]]
+			if !ok1 || !ok2 || x != y || l[0] == l[1] {
+				t.Fatalf("link %q", l)
 			}
 		}
 	})

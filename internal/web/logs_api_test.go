@@ -371,8 +371,10 @@ func TestArgoStatus(t *testing.T) {
 	if code != 200 || v["name"] != "w" || v["phase"] != "Failed" || len(v["nodes"].([]any)) != 1 {
 		t.Errorf("%d %v", code, v)
 	}
-	if code, _ := send(s, "POST", "/api/v2/argo/status", "application/json", `{"text":"kind: Pod"}`); code != 422 {
-		t.Errorf("not a status: %d", code)
+	// Why it can't be read comes in two parts: what it is, and what to do.
+	code, v = send(s, "POST", "/api/v2/argo/status", "application/json", `{"text":"kind: Pod"}`)
+	if code != 422 || v["title"] != "This is a Pod, not a workflow run" || v["detail"] == "" || v["error"] == "" {
+		t.Errorf("not a status: %d %v", code, v)
 	}
 }
 
