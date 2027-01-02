@@ -15,7 +15,9 @@ export type State =
   | 'error' // the cluster's fault, not the step's
   | 'skip' // its condition was false
   | 'omit' // a step it needed didn't succeed
-  // From the log alone, where how a step ended isn't known:
+  // From the log alone, where how a step ended isn't known, nor whether
+  // it was there before it logged:
+  | 'unseen'
   | 'logging'
   | 'logged'
   | 'logerr' // it logged errors
@@ -68,7 +70,7 @@ function own(run: ReplayRun, s: ReplayStep, t: number): Now {
 
 function fromEntries(s: ReplayStep, t: number): Now {
   const i = lastStarted(s.tries, t)
-  if (i < 0) return { state: 'idle' }
+  if (i < 0) return { state: 'unseen' }
   const at = s.tries[i]
   const end = at.end ?? at.start
   const wrong = s.tries.slice(0, i + 1).some((x) => x.errors > 0 && t >= (x.end ?? x.start))
@@ -102,13 +104,13 @@ export function statesAt(run: ReplayRun, t: number): Map<string, Now> {
       const { state } = out.get(id)!
       if (over(state)) done++
       else if (state === 'wait') waiting++
-      else if (state !== 'idle') going++
+      else if (state !== 'idle' && state !== 'unseen') going++
       if (bad(state)) failed++
     }
     const total = s.kids.length
     const now: Now = { state: 'idle', total, done, failed }
     if (run.estimated) {
-      now.state = done === total ? (failed ? 'logerr' : 'logged') : done + going ? 'logging' : 'idle'
+      now.state = done === total ? (failed ? 'logerr' : 'logged') : done + going ? 'logging' : 'unseen'
     } else if (s.start !== undefined && t >= s.start) {
       // Argo's word on how it ended: a group may pass with a failed step
       // in it (continueOn), or fail for a reason none of them shows.

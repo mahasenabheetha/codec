@@ -491,8 +491,8 @@
           {#if runs.all.length}
             <span class="end runpick">
               <label for="{uid}-run">Coloured by the run</label>
-              <select id="{uid}-run" value={runs.pick ?? -1} title={runChoice ? `From the Log viewer tab ${runChoice.viewer.title}` : undefined} onchange={(e) => (runs.pick = +e.currentTarget.value < 0 ? null : +e.currentTarget.value)}>
-                <option value={-1}>Best fit{runChoice && runs.pick === null ? `: ${runChoice.run.name}` : ''}</option>
+              <select id="{uid}-run" value={runs.colourPick ?? -1} title={runChoice ? `From the Log viewer tab ${runChoice.viewer.title}` : undefined} onchange={(e) => (runs.pick = +e.currentTarget.value < 0 ? null : +e.currentTarget.value)}>
+                <option value={-1}>Best fit{runChoice && runs.colourPick === null ? `: ${runChoice.run.name}` : ''}</option>
                 {#each runs.all as r (r.viewer.key)}<option value={r.viewer.key}>{r.run.name} ({r.run.phase ?? '?'}) · {r.viewer.title}</option>{/each}
                 <option value={0}>None</option>
               </select>

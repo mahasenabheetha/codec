@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { nodeOf } from './stepnode.ts'
+import { loggedNode, nodeOf } from './stepnode.ts'
 
 const def = { doc: 0, line: 1, range: {} }
 const nodes = [
@@ -26,3 +26,8 @@ const cases = [
   ['a step of another workflow', 'deploy', 'helm', undefined],
 ]
 for (const [what, name, template, want] of cases) test(what, () => assert.equal(nodeOf(nodes, name, template)?.id, want))
+
+test("a log's step goes by its template before its name", () => {
+  const more = [...nodes, { id: '10', name: 'notify', template: 'slack', def }]
+  assert.deepEqual(['image', 'notify', 'load-test', 'helm'].map((n) => loggedNode(more, n)?.id), ['2', '6', '4', undefined])
+})

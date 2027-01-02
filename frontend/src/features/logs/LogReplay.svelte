@@ -1,22 +1,25 @@
 <script lang="ts" module>
-  import type { ArgoRun } from '../../lib/api/argo'
   import { Player } from '../replay/player.svelte'
 
-  // A run's player lasts as long as its status does.
-  const own = new WeakMap<ArgoRun, Player>()
+  /** A run's player lasts as long as its status does; an estimated one's
+   *  as its log's files, which may grow. */
+  export type Players = WeakMap<object, Player>
+  const own: Players = new WeakMap()
 </script>
 
 <script lang="ts">
   import { logEntries } from '../../lib/api/logs'
   import Replay, { type TemplateOf } from '../replay/Replay.svelte'
-  import { fromStatus, type ReplayTry } from '../replay/run'
+  import Estimated from '../replay/Estimated.svelte'
+  import type { ReplayRun, ReplayTry } from '../replay/run'
   import { toLines, type TryLog } from '../replay/view'
   import NoLog from './NoLog.svelte'
-  import { runChoices } from './runs'
+  import { replayOf, runChoices } from './runs'
   import { term } from './terms'
   import { logTabs, useViewer, type LogViewer } from './viewer.svelte'
 
-  // The run's status and this log, played back together (features/replay).
+  // The run's status and this log, or the log alone, played back
+  // (features/replay). Only for a tab that has a run (replayOf).
   // The Argo view plays it too: there another run is chosen in place, and
   // the player is its own, so that only the one in view does any work.
   interface Props {
@@ -25,28 +28,35 @@
     onshow: () => void
     onchoose?: (v: LogViewer) => void
     onother?: () => void
-    players?: WeakMap<ArgoRun, Player>
+    players?: Players
     template?: TemplateOf
   }
   let { active, onshow, onchoose = choose, onother = () => logTabs.openRun(), players = own, template }: Props = $props()
   const viewer = useViewer()
 
-  const status = $derived(viewer.status!.run)
-  const run = $derived(fromStatus(status, viewer.opened?.summary.steps))
+  const run = $derived(replayOf(viewer)!)
   const player = $derived.by(() => {
-    let p = players.get(status)
+    const of = viewer.status?.run ?? viewer.sources
+    let p = players.get(of)
     // It opens at its end, with how the run went; Play starts it over.
-    if (!p) players.set(status, (p = new Player(run)))
+    if (!p) players.set(of, (p = new Player(run)))
     return p
   })
+  // What is wrong with a status given is said in the note.
+  $effect(() => {
+    if (!viewer.problem || viewer.status) return
+    player.graph = true
+    player.big = false
+  })
 
-  const query = (sources: string[]) => sources.map((s) => term('source', s)).join(' OR ')
+  const terms = (t: ReplayTry) => (t.logStep ? [term('step', t.logStep)] : t.sources.map((s) => term('source', s)))
+  const query = (tries: ReplayTry[]) => [...new Set(tries.flatMap(terms))].join(' OR ')
 
   /** A try's entries: the last ones of a very long log, where it ended. */
   const most = 1000
-  async function entriesOf(t: ReplayTry, run: ReturnType<typeof fromStatus>): Promise<TryLog> {
-    if (!t.sources.length) return { lines: [], total: 0 }
-    const q = query(t.sources)
+  async function entriesOf(t: ReplayTry, run: ReplayRun): Promise<TryLog> {
+    const q = query([t])
+    if (!q) return { lines: [], total: 0 }
     return viewer.withLog(async (id) => {
       let page = await logEntries(id, { q, limit: most })
       if (page.total > most) page = { ...page, entries: (await logEntries(id, { q, limit: most, offset: page.total - most })).entries }
@@ -66,7 +76,7 @@
     const r = run
     const kept = new Map<string, Promise<TryLog>>()
     return (t: ReplayTry) => {
-      const key = t.sources.join('\n')
+      const key = query([t])
       let p = kept.get(key)
       if (!p) {
         p = entriesOf(t, r)
@@ -80,11 +90,14 @@
 </script>
 
 {#snippet nolog()}<NoLog />{/snippet}
+{#snippet note()}
+  <Estimated workflow={run.name} reading={viewer.reading} problem={viewer.problem} onread={(t, name) => viewer.readStatus(t, name)} onclose={() => (player.graph = false)} />
+{/snippet}
 
-<Replay {run} {player} {active} {read} {nolog} {template} choices={() => runChoices(viewer)} onchoose={(key) => {
+<Replay {run} {player} {active} {read} {nolog} {note} {template} choices={() => runChoices(viewer)} onchoose={(key) => {
   const v = logTabs.list.find((x) => x.key === key)
   if (v) onchoose(v)
-}} {onother} onshow={(sources) => {
-  viewer.follow(query(sources))
+}} {onother} onshow={(tries) => {
+  viewer.follow(query(tries))
   onshow()
 }} />

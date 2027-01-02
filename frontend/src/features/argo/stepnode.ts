@@ -11,3 +11,7 @@ export function nodeOf(nodes: ArgoNode[], name: string, template?: string): Argo
   const runs = (n: ArgoNode) => !!template && (n.template === template || !!n.ref?.endsWith('/' + template))
   return named.find(runs) ?? named[0] ?? nodes.find((n) => n.def && runs(n))
 }
+
+/** The same for a step known from a log alone. A pod is named by its
+ *  template, so that comes first; a log can name the step instead. */
+export const loggedNode = (nodes: ArgoNode[], name: string) => nodeOf(nodes, '', name) ?? nodeOf(nodes, name)

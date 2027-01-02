@@ -53,7 +53,7 @@
   <div class="main">
     {#if !viewer.status}
       <LoadRun reading={viewer.reading} problem={viewer.problem} onread={(t, name) => viewer.readStatus(t, name)}>
-        {#snippet hint()}Have the log too? Add it with <b>Add log…</b> above, before or after, and each step shows what it printed.{/snippet}
+        {#snippet hint()}Only have the log? Add it with <b>Add log…</b> above, and Replay estimates the times from it. With both, you get exact times and each step's log.{/snippet}
       </LoadRun>
     {:else if view === 'steps'}
       <LogSteps onjump={() => {}} onshow={() => {}} />

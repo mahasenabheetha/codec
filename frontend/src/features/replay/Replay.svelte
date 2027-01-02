@@ -9,6 +9,7 @@
   import { untrack, type Snippet } from 'svelte'
   import Activity from '@lucide/svelte/icons/activity'
   import CircleX from '@lucide/svelte/icons/circle-x'
+  import Info from '@lucide/svelte/icons/info'
   import Keyboard from '@lucide/svelte/icons/keyboard'
   import Pause from '@lucide/svelte/icons/pause'
   import Play from '@lucide/svelte/icons/play'
@@ -41,9 +42,11 @@
     player: Player
     active: boolean
     read: (t: ReplayTry) => Promise<TryLog>
-    onshow: (sources: string[]) => void
+    onshow: (tries: ReplayTry[]) => void
     /** In place of a step's log when the run's isn't loaded. */
     nolog: Snippet
+    /** In place of the graph when the run is estimated from its log. */
+    note: Snippet
     /** The runs loaded, this one among them. */
     choices: () => RunChoice[]
     onchoose: (key: number) => void
@@ -52,7 +55,7 @@
     template?: TemplateOf
   }
 
-  let { run, player, active, read, onshow, nolog, choices, onchoose, onother, template }: Props = $props()
+  let { run, player, active, read, onshow, nolog, note, choices, onchoose, onother, template }: Props = $props()
   let choosing = $state(false)
 
   const tl = $derived(timeline(run))
@@ -63,8 +66,10 @@
   const hasPath = $derived(critical.steps.size > 0)
   const onPath = $derived(player.critical && hasPath ? critical : null)
   const path = $derived(onPath && player.picked === null && !player.big ? onPath.list : undefined)
-  // A log alone doesn't say what waited for what, so there is no graph.
-  const showGraph = $derived(player.graph && !player.big && !run.estimated)
+  // A log alone doesn't say what waited for what: a note says so where
+  // the graph would be.
+  const showGraph = $derived(player.graph && !player.big)
+  const above = $derived(run.estimated ? 'note' : 'graph')
   const atEnd = $derived(player.t >= run.end)
 
   function seek(t: number) {
@@ -98,7 +103,6 @@
     player.picked = null
   }
   function toggleGraph() {
-    if (run.estimated) return
     player.graph = player.big || !player.graph
     player.big = false
   }
@@ -116,6 +120,18 @@
       else id = requestAnimationFrame(frame)
     })
     return () => cancelAnimationFrame(id)
+  })
+  // A log being followed grows: at its end, the playhead stays there.
+  let end = untrack(() => run.end)
+  let of = untrack(() => player)
+  $effect(() => {
+    const now = run.end
+    const p = player
+    untrack(() => {
+      if (p === of && (p.t > now || (p.t === end && !p.playing))) p.t = now
+      end = now
+      of = p
+    })
   })
   // The log taken away while it was enlarged.
   $effect(() => {
@@ -154,12 +170,12 @@
 
   const result = $derived(
     run.estimated
-      ? { state: 'logged' as const, text: 'Estimated' }
+      ? { state: 'logged' as const, text: 'Estimated', title: "Times come from each pod's first and last log entry. Add the run's status for exact ones." }
       : run.live
-        ? { state: 'run' as const, text: 'Running' }
+        ? { state: 'run' as const, text: 'Running', title: `Last update at ${clock(run.end)}, still running. Get its status again to see more.` }
         : run.phase === 'Succeeded'
-          ? { state: 'ok' as const, text: 'Succeeded' }
-          : { state: run.phase === 'Error' ? ('error' as const) : ('fail' as const), text: run.phase || 'Failed' },
+          ? { state: 'ok' as const, text: 'Succeeded', title: run.message }
+          : { state: run.phase === 'Error' ? ('error' as const) : ('fail' as const), text: run.phase || 'Failed', title: run.message },
   )
   const look = $derived(stateLook[result.state])
 </script>
@@ -182,7 +198,7 @@
     <span class="muted">of {clock(run.end)}</span>
     <span class="rule" aria-hidden="true"></span>
     <RunPicker name={run.name} {choices} onpick={onchoose} {onother} bind:open={choosing} />
-    <span class="state" style:--st={look.colour} title={run.live ? `Last update at ${clock(run.end)}, still running. Get its status again to see more.` : run.message}><look.icon size={12} />{result.text}</span>
+    <span class="state" style:--st={look.colour} title={result.title}>{#if run.estimated}<Info size={12} />{:else}<look.icon size={12} />{/if}{result.text}</span>
     <span class="spacer"></span>
     <span class="muted">Speed</span>
     <Select label="Speed" items={speeds.map((v) => ({ value: String(v), label: `${v}×` }))} value={String(speed.value)} onchange={(v) => (speed.value = Number(v))} />
@@ -195,13 +211,11 @@
       shortcut="Q"
       onclick={() => (player.quiet = !player.quiet)}
     />
-    <Button icon={CircleX} title={tl.failures.length ? 'Go to the next failure, failed tries too (N)' : 'Nothing failed'} disabled={!failure} onclick={toFailure}>Next failure</Button>
+    <Button icon={CircleX} title={run.estimated ? (failure ? 'Go to the last entry of the next pod that logged errors (N)' : 'No errors in the log') : failure ? 'Go to the next failure, failed tries too (N)' : 'Nothing failed'} disabled={!failure} onclick={toFailure}>{run.estimated ? 'Next error' : 'Next failure'}</Button>
     <span class="toggle" class:on={!!onPath}>
-      <Button icon={Activity} aria-pressed={!!onPath} title={hasPath ? 'Critical path: the steps that set how long the run took (C)' : 'The critical path is not known for this run'} disabled={!hasPath} onclick={togglePath}>Critical path</Button>
+      <Button icon={Activity} aria-pressed={!!onPath} title={hasPath ? 'Critical path: the steps that set how long the run took (C)' : run.estimated ? "The critical path needs the run's status" : 'The critical path is not known for this run'} disabled={!hasPath} onclick={togglePath}>Critical path</Button>
     </span>
-    {#if !run.estimated}
-      <IconButton box icon={Workflow} active={showGraph} aria-pressed={showGraph} label={showGraph ? 'Hide the graph' : 'Show the graph'} shortcut="G" onclick={toggleGraph} />
-    {/if}
+    <IconButton box icon={run.estimated ? Info : Workflow} active={showGraph} aria-pressed={showGraph} label="{showGraph ? 'Hide' : 'Show'} the {above}" shortcut="G" onclick={toggleGraph} />
     <IconButton box icon={Keyboard} label="Keyboard shortcuts" shortcut="?" onclick={() => (layout.shortcutsOpen = true)} />
   </div>
   <div class="body">
@@ -219,7 +233,7 @@
 
 <section class="replay" aria-label="Replay of {run.name}">
   <SplitPane id="replay-graph" initial={0.36} min={150} direction="column" flush alone={!showGraph}>
-    {#snippet first()}<RunGraph {run} {player} {states} shown={path ? undefined : step?.id} critical={onPath} />{/snippet}
+    {#snippet first()}{#if run.estimated}{@render note()}{:else}<RunGraph {run} {player} {states} shown={path ? undefined : step?.id} critical={onPath} />{/if}{/snippet}
     {#snippet second()}{@render deck()}{/snippet}
   </SplitPane>
 </section>

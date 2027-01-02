@@ -81,6 +81,22 @@ test('from the log alone: no results, no links', () => {
   assert.ok(r.steps.every((s) => s.phase === '' && s.tries.every((t) => t.ok === undefined)))
 })
 
+test('from the log alone: a pod is one, whatever its containers', () => {
+  const r = fromLog([step('deploy', [pod('pod/p3/main', T(6), T(9), 1), pod('pod/p3/wait', T(4), T(10)), pod('pod/p4/main', T(36), T(60))])])
+  assert.equal(r.steps.length, 1)
+  assert.deepEqual(r.steps[0].tries, [
+    { start: 0, end: 6, phase: '', sources: ['pod/p3/main', 'pod/p3/wait'], errors: 1 },
+    { start: 32, end: 56, phase: '', sources: ['pod/p4/main'], errors: 0 },
+  ]) // no first: how long it waited isn't known
+})
+
+test('from the log alone: a step whose entries name no pod, pods past those counted', () => {
+  const r = fromLog([{ ...pod('deploy', T(6), T(9)), pods: 0 }, { ...step('many', [pod('m1', T(6), T(9))]), pods: 1400 }])
+  const by = Object.fromEntries(r.steps.map((s) => [s.name, s]))
+  assert.deepEqual([by.deploy.tries[0].sources, by.deploy.tries[0].logStep, by.deploy.left], [[], 'deploy', undefined])
+  assert.equal(by.many.left, 1399)
+})
+
 test('a log with no times has no replay', () => {
   assert.equal(fromLog([{ ...pod('a'), pods: 1 }]), null)
   assert.equal(fromLog([]), null)

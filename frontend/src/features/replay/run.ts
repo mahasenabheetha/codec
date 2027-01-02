@@ -19,6 +19,8 @@ export interface ReplayTry {
   exitCode?: string
   message?: string
   sources: string[] // what the log calls its pod, one per container
+  /** The log's step, when its entries name no pod. */
+  logStep?: string
   errors: number // error entries it logged
 }
 
@@ -43,6 +45,8 @@ export interface ReplayStep {
    *  all there is. One that passed on a later try isn't among them. */
   bad?: string[]
   tries: ReplayTry[]
+  /** Sources of a log that are past those it counts apart. */
+  left?: number
 }
 
 export interface ReplayRun {
@@ -120,6 +124,7 @@ export function fromStatus(run: ArgoRun, log: LogStep[] = []): ReplayRun {
 
 /** A run from its log alone: each step's first and last entries. Steps
  *  that logged nothing aren't there, and nothing says how one ended.
+ *  A pod is named by its template, so those of one template are a step.
  *  null when no step has a time. */
 export function fromLog(log: LogStep[], name = ''): ReplayRun | null {
   const timed = log.filter((s) => s.from && s.to)
@@ -128,11 +133,16 @@ export function fromLog(log: LogStep[], name = ''): ReplayRun | null {
   const at = (s?: string) => (ms(s) - origin) / 1000
   const steps: ReplayStep[] = []
   for (const s of timed) {
-    const pods = (s.podStats ?? []).filter((p) => p.from && p.to).sort((a, b) => ms(a.from) - ms(b.from))
-    const tries = (pods.length ? pods : [{ ...s, name: '' }]).map((p): ReplayTry => ({
-      start: at(p.from), first: at(p.from), end: at(p.to), phase: '', sources: p.name ? [p.name] : [], errors: p.errors,
-    }))
-    const step = { id: s.name, name: s.name, parent: '', phase: '', start: at(s.from), end: at(s.to), kids: [] }
+    const pods = new Map<string, ReplayTry>() // a pod's containers log apart
+    for (const p of s.podStats ?? []) {
+      if (!p.from || !p.to) continue
+      const t = pods.get(podOf(p.name)) ?? { start: Infinity, end: -Infinity, phase: '', sources: [], errors: 0 }
+      pods.set(podOf(p.name), { ...t, start: Math.min(t.start, at(p.from)), end: Math.max(t.end!, at(p.to)), sources: [...t.sources, p.name], errors: t.errors + p.errors })
+    }
+    const tries = [...pods.values()].sort((a, b) => a.start - b.start)
+    if (!tries.length) tries.push({ start: at(s.from), end: at(s.to), phase: '', sources: [], logStep: s.name, errors: s.errors })
+    const left = s.pods - (s.podStats?.length ?? 0)
+    const step = { id: s.name, name: s.name, parent: '', phase: '', start: at(s.from), end: at(s.to), kids: [], ...(s.podStats?.length && left > 0 ? { left } : {}) }
     // Pods one after another read as one step that ran again; pods side by
     // side as many at once. Which of them were retries the log can't say.
     const apart = tries.every((t, i) => !i || t.start >= tries[i - 1].end!)
@@ -142,7 +152,7 @@ export function fromLog(log: LogStep[], name = ''): ReplayRun | null {
     }
     steps.push({ ...step, kind: 'loop', tries: [] })
     tries.forEach((t, i) =>
-      steps.push({ ...step, id: `${s.name}/${i}`, name: `${s.name} #${i + 1}`, parent: s.name, kind: 'step', start: t.start, end: t.end, kids: [], tries: [t] }),
+      steps.push({ ...step, id: `${s.name}/${i}`, name: `${s.name} #${i + 1}`, parent: s.name, kind: 'step', left: undefined, start: t.start, end: t.end, kids: [], tries: [t] }),
     )
   }
   const tops = steps.filter((s) => !s.parent).sort((a, b) => a.start! - b.start!)

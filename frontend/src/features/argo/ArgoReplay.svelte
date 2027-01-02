@@ -25,7 +25,7 @@
 
   let another = $state(false) // asking for one while a run is shown
   const shown = $derived(another ? null : runs.played)
-  const loaded = $derived(shown ? [] : runChoices(runs.played?.viewer))
+  const loaded = $derived(shown ? [] : runChoices(runs.played ?? undefined))
 
   // A Workflow has the run's name; a template's runs have one each.
   const named = $derived(runs.result?.workflow)
@@ -68,7 +68,7 @@
     e.preventDefault()
     e.stopPropagation()
     const files = [...e.dataTransfer!.files]
-    const at = shown?.viewer
+    const at = shown
     const isRun = await Promise.all(files.map(async (f) => !at || /\.ya?ml$/i.test(f.name) || (!/\.(gz|zip)$/i.test(f.name) && isArgoText(await readText(f.slice(0, headSize))))))
     const logs = files.filter((_, i) => !isRun[i])
     if (at && logs.length) at.open(logs.map((file) => ({ kind: 'file', file })), true)
@@ -77,7 +77,7 @@
   }
 
   function showLog() {
-    const v = shown!.viewer
+    const v = shown!
     v.tab = 'entries'
     logTabs.select(v)
     layout.openTool('logs')
@@ -102,15 +102,15 @@
   ondropcapture={ondrop}
 >
   {#if shown}
-    {#key shown.viewer}
-      <HostedReplay viewer={shown.viewer} {active} players={runs.players} onshow={showLog} onchoose={choose} onother={() => (another = true)} {template} />
+    {#key shown}
+      <HostedReplay viewer={shown} {active} players={runs.players} onshow={showLog} onchoose={choose} onother={() => (another = true)} {template} />
     {/key}
   {:else}
     <LoadRun {workflow} {loaded} onpick={(key) => {
       const v = logTabs.list.find((x) => x.key === key)
       if (v) choose(v)
     }} reading={reader.reading} problem={reader.problem} onread={read}>
-      {#snippet hint()}The run opens in the <b>Log viewer</b> too. Add its log there or here, and each step shows what it printed.{/snippet}
+      {#snippet hint()}The run opens in the <b>Log viewer</b> too. Only have its log? Open that there, and it is listed here with its times estimated. With both, you get exact times and each step's log.{/snippet}
     </LoadRun>
   {/if}
   {#if dropping}

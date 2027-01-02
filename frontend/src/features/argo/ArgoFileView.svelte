@@ -47,7 +47,7 @@
 
   $effect(() => {
     if (!active || view !== 'replay') return
-    layout.lensNote = runs.played ? `run read from the Log viewer: ${runs.played.run.name}` : 'no run of this workflow loaded'
+    layout.lensNote = runs.played ? `run read from the Log viewer: ${runs.played.status?.run.name ?? `${runs.played.opened?.summary.workflows?.[0]}, estimated from its log`}` : 'no run of this workflow loaded'
     return () => (layout.lensNote = '')
   })
 

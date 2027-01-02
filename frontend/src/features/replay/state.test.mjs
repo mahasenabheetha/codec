@@ -63,7 +63,7 @@ test('from the log alone nothing succeeds or fails', () => {
     step('a', [pod(0, 10, '')], { parent: 'l' }), step('b', [pod(5, 20, '', { errors: 1 })], { parent: 'l' }),
   ], { estimated: true })
   assert.deepEqual(states(r, 'a', 5, 10), ['logging', 'logged'])
-  assert.deepEqual(states(r, 'b', 0, 5, 20), ['idle', 'logging', 'logerr'])
+  assert.deepEqual(states(r, 'b', 0, 5, 20), ['unseen', 'logging', 'logerr'])
   assert.deepEqual(states(r, 'l', 0, 12, 20), ['logging', 'logging', 'logerr'])
   assert.deepEqual(timeline(r).failures, [{ time: 20, step: 'b', try: 0 }])
 })

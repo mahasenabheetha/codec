@@ -22,13 +22,16 @@
     step: ReplayStep
     player: Player
     read: (t: ReplayTry) => Promise<TryLog>
-    onshow: (sources: string[]) => void
+    onshow: (tries: ReplayTry[]) => void
+    /** From the log alone: pods, with nothing said of how they ended. */
+    estimated: boolean
   }
 
-  let { step, player, read, onshow }: Props = $props()
+  let { step, player, read, onshow, estimated }: Props = $props()
 
   const sources = $derived([...new Set(step.tries.flatMap((t) => t.sources))])
   const key = $derived(JSON.stringify([step.id, ...sources]))
+  const inLog = $derived(step.tries.some((t) => t.sources.length || t.logStep))
 
   let loaded = $state.raw<{ key: string; logs: TryLog[] } | null>(null)
   let error = $state('')
@@ -78,7 +81,7 @@
   })
 
   const tryState = (t: ReplayTry) =>
-    t.end !== undefined && player.t >= t.end ? (t.ok ? 'ok' : t.phase === 'Error' ? 'error' : 'fail') : t.phase === 'Pending' || (t.first !== undefined && player.t < t.first) ? 'wait' : 'run'
+    estimated ? (player.t < t.end! ? 'logging' : t.errors ? 'logerr' : 'logged') : t.end !== undefined && player.t >= t.end ? (t.ok ? 'ok' : t.phase === 'Error' ? 'error' : 'fail') : t.phase === 'Pending' || (t.first !== undefined && player.t < t.first) ? 'wait' : 'run'
   const levelIcon = (l: string) => (l === 'error' || l === 'fatal' ? CircleX : l === 'warn' ? TriangleAlert : Info)
 </script>
 
@@ -87,7 +90,7 @@
     <b>Log</b>
     <span class="muted">{ready ? `${entries.toLocaleString('en-US')} ${entries === 1 ? 'entry' : 'entries'} up to ${clock(player.t)}` : ''}</span>
     <span class="spacer"></span>
-    {#if sources.length}<Button size="sm" variant="ghost" tone="open" icon={ArrowRight} title="Show this step's entries in the log" onclick={() => onshow(sources)}>Show in log</Button>{/if}
+    {#if inLog}<Button size="sm" variant="ghost" tone="open" icon={ArrowRight} title="Show this step's entries in the log" onclick={() => onshow(step.tries)}>Show in log</Button>{/if}
     <IconButton size="sm" icon={player.big ? Minimize2 : Maximize2} label={player.big ? 'Back to normal size' : 'Enlarge the log'} shortcut="L" aria-pressed={player.big} onclick={() => (player.big = !player.big)} />
   </div>
   <!-- A scrolling box takes the focus, so it scrolls by keyboard. -->
@@ -124,7 +127,7 @@
             {@const st = tryState(t)}
             {@const look = stateLook[st]}
             <div class="try" style:--st={look.colour}>
-              <look.icon size={13} /><b>Try {r.try + 1} {stateName[st].toLowerCase()}{(st === 'fail' || st === 'error') && t.exitCode ? `, exit code ${t.exitCode}` : ''}</b>
+              <look.icon size={13} /><b>{estimated ? `Pod ${r.try + 1}:` : `Try ${r.try + 1}`} {stateName[st].toLowerCase()}{(st === 'fail' || st === 'error') && t.exitCode ? `, exit code ${t.exitCode}` : ''}</b>
               <span class="muted">{clock(t.start)} to {t.end !== undefined && player.t >= t.end ? clock(t.end) : 'now'}</span>
             </div>
           {:else if r?.kind === 'message'}

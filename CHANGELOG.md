@@ -28,6 +28,10 @@ All notable changes to codec are documented here. The format follows
   - **No log needed**: open, drop or paste a run's status by itself, or
     choose **Replay an Argo run…**, which shows the command that gets it.
     Its log can be added before or after.
+  - **Only the log?** Replay estimates the run from it: when each step
+    first and last logged, and which logged errors. It says what a log
+    can't tell, such as results, waits and the graph, and shows them once
+    the run's status is added.
   - **A run still going** plays up to its last update, and **Update
     status…** takes a newer one. With several runs loaded, the run's name
     (or `R`) changes between them.

@@ -47,6 +47,7 @@
   import LogOverview from './LogOverview.svelte'
   import LogPins, { copyPins } from './LogPins.svelte'
   import LogReplay from './LogReplay.svelte'
+  import { replayOf } from './runs'
   import LogSteps from './LogSteps.svelte'
   import LoadRun from '../replay/LoadRun.svelte'
   import RunOnly from './RunOnly.svelte'
@@ -299,9 +300,10 @@
   })
 
   const s = $derived(viewer.opened?.summary)
-  // An Argo log's run can be replayed: without its status, Replay says
-  // how to get it.
+  // An Argo log's run can be replayed: without its status as an estimate,
+  // or Replay says how to get it.
   const replayOffered = $derived(!!viewer.status || viewer.asking || !!s?.workflows?.length)
+  const played = $derived(viewer.tab === 'replay' && !!replayOf(viewer))
   const start = $derived(s?.from ? new Date(s.from).getTime() : 0)
   const days = $derived(!!s?.from && !!s?.to && new Date(s.to).getTime() - start > 86_400_000)
   const ranged = $derived(!!viewer.applied.from || !!viewer.applied.to)
@@ -362,6 +364,7 @@
     if (viewer.error) return { text: viewer.error, tone: 'err' }
     if (viewer.opening) return { text: 'Reading the log…' }
     if (!s) return { text: 'Ready' }
+    if (played && !viewer.status) return { text: `${s.workflows![0]} · times estimated from the log` }
     const bad = (s.levels.error ?? 0) + (s.levels.fatal ?? 0)
     const text = `${count(s.entries)} entries · ${bad ? `${count(bad)} errors` : 'no errors'}`
     return { text: viewer.applied.q || ranged ? `${count(viewer.total)} of ${text}` : text, tone: bad ? 'err' : 'ok' }
@@ -663,11 +666,18 @@
     <div class="main">
       {#if viewer.tab === 'steps'}
         <LogSteps onjump={jump} onshow={() => (viewer.tab = 'entries')} />
-      {:else if viewer.tab === 'replay' && viewer.status}
+      {:else if played}
         <LogReplay {active} onshow={() => (viewer.tab = 'entries')} />
       {:else if viewer.tab === 'replay'}
         <LoadRun workflow={s.workflows?.length === 1 ? s.workflows[0] : undefined} reading={viewer.reading} problem={viewer.problem} onread={(t, name) => viewer.readStatus(t, name)}>
-          {#snippet hint()}Your log stays: the status says when each step ran and how it ended, and the log what it printed.{/snippet}
+          {#snippet hint()}
+            {#if (s.workflows?.length ?? 0) > 1}
+              This log has entries of {s.workflows!.length} runs, so none can be replayed from it alone.
+            {:else if s.workflows?.length && !s.from}
+              This log's entries have no times, so the run can't be replayed from it alone: <b>argo logs --timestamps</b> adds them.
+            {/if}
+            Your log stays: the status says when each step ran and how it ended, and the log what it printed.
+          {/snippet}
         </LoadRun>
       {:else if viewer.tab === 'errors'}
         <LogGroups onjump={jump} onshow={() => (viewer.tab = 'entries')} />

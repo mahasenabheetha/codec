@@ -26,7 +26,7 @@
     path?: ReplayStep[]
     states: Map<string, Now>
     read: (t: ReplayTry) => Promise<TryLog>
-    onshow: (sources: string[]) => void
+    onshow: (tries: ReplayTry[]) => void
     nolog: Snippet
     template?: TemplateOf
   }
@@ -60,6 +60,22 @@
       if (t < step.passed) add('Why', 'Not known yet')
       else if (step.message) message(step.message)
       else add('Why', step.phase === 'Skipped' ? 'Its condition was false' : 'A step it needs did not succeed')
+      return out
+    }
+    if (run.estimated) {
+      const seen = step.start !== undefined && t >= step.start
+      const i = now.try ?? 0
+      const at = step.tries[i] as ReplayTry | undefined
+      const [from, to] = at ? [at.start, at.end!] : [step.start!, step.end!]
+      const ended = seen && t >= to
+      if (seen && step.tries.length > 1) add('Pod', `${i + 1} of ${step.tries.length}, one after another`)
+      if (step.kids.length) add('Pods', `${now.done} of ${now.total} past their last entry`)
+      add('First entry', seen ? clock(from) : 'None yet')
+      add('Last entry', ended ? clock(to) : seen ? 'Still logging' : 'None yet')
+      if (seen) add('Logged for', `about ${words(Math.min(t, to) - from)}`, 'From its first entry to its last: it ran for at least this long')
+      if (step.left) add('Left out', `${step.left.toLocaleString('en-US')} more pods: the log counts the first 1,000 of a step apart`)
+      add('Result', 'Not known from the log')
+      if (!step.kids.length) add('Exit code', 'Not known from the log')
       return out
     }
     if (step.start === undefined || t < step.start) {
@@ -112,7 +128,7 @@
   })
   const counts = $derived(path ? [] : countsOf(kids.map((s) => states.get(s.id)!)))
   const order = $derived(
-    path ? 'The steps that set how long the run took, in order' : now.failed ? 'Failed first, then running, then slowest' : 'Running first, then slowest',
+    path ? 'The steps that set how long the run took, in order' : run.estimated ? `${now.failed ? 'Errors first, then' : 'First'} still logging, then logged for longest` : now.failed ? 'Failed first, then running, then slowest' : 'Running first, then slowest',
   )
   const items = $derived.by(() => {
     if (path) return path.map((s) => ({ s, now: states.get(s.id)!, word: share(s), took: clock(length(s)) }))
@@ -137,7 +153,7 @@
     {#if !path && step.kids.length && step.kind !== 'loop' && !run.estimated && player.inside !== step.id}
       <IconButton size="sm" icon={Workflow} label="Show only this group in the graph" onclick={() => player.enter(step.id)} />
     {/if}
-    <button type="button" class="follow" aria-pressed={player.picked === null && !path} title="Show the step that is running now (F)" onclick={() => player.follow()}>Follow</button>
+    <button type="button" class="follow" aria-pressed={player.picked === null && !path} title="Show the step that is {run.estimated ? 'logging' : 'running'} now (F)" onclick={() => player.follow()}>Follow</button>
   </div>
   <div class="mid">
     <dl>
@@ -154,12 +170,12 @@
       {/if}
     </dl>
     {#if path || step.kids.length}
-      <div class="items" role="group" aria-label={path ? 'Critical path' : `Steps of ${step.name}`}>
+      <div class="items" role="group" aria-label={path ? 'Critical path' : `${run.estimated ? 'Pods' : 'Steps'} of ${step.name}`}>
         {#if counts.length}
           <div class="counts">
             {#each counts as [st, n] (st)}
               {@const l = stateLook[st]}
-              <span class="state" style:--st={l.colour}><l.icon size={12} />{n} {stateName[st].toLowerCase()}</span>
+              <span class="state" style:--st={l.colour}><l.icon size={12} />{n} {st === 'logerr' ? 'with errors' : stateName[st].toLowerCase()}</span>
             {/each}
           </div>
         {/if}
@@ -180,7 +196,7 @@
     {:else if step.tries.length && step.kind !== 'suspend' && !run.hasLog}
       {@render nolog()}
     {:else if step.tries.length && step.kind !== 'suspend'}
-      <StepLog {step} {player} {read} {onshow} />
+      <StepLog {step} {player} {read} {onshow} estimated={run.estimated} />
     {/if}
   </div>
 </section>

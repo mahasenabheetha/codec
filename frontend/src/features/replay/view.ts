@@ -35,6 +35,7 @@ export const stateName: Record<State, string> = {
   error: 'Error',
   skip: 'Skipped',
   omit: 'Omitted',
+  unseen: 'No entries yet',
   logging: 'Logging',
   logged: 'In the log',
   logerr: 'Errors in log',
@@ -43,7 +44,9 @@ export const stateName: Record<State, string> = {
 /** A step's state in a few words: "Retry 2 of 2, 0:24 so far". */
 export function stateText(s: ReplayStep, now: Now): string {
   if (now.total !== undefined) {
-    if (now.state === 'idle') return stateName.idle
+    if (now.state === 'idle' || now.state === 'unseen') return stateName[now.state]
+    // Its last entry is all that is known of a pod's end.
+    if (/^log/.test(now.state)) return `${stateName[now.state]}, ${now.done} of ${now.total} pods past their last entry${now.failed ? `, ${now.failed} with errors` : ''}`
     return `${stateName[now.state]}, ${now.done} of ${now.total} done${now.failed ? `, ${now.failed} failed` : ''}`
   }
   const n = s.tries.length
@@ -107,7 +110,7 @@ export function countsOf(kids: Now[]): [State, number][] {
 }
 
 /** What went wrong, then what is on, then what is over. */
-export const rank: Record<State, number> = { fail: 0, error: 0, logerr: 0, retry: 1, run: 2, hold: 2, logging: 2, wait: 3, ok: 4, logged: 4, skip: 5, omit: 5, idle: 6 }
+export const rank: Record<State, number> = { fail: 0, error: 0, logerr: 0, retry: 1, run: 2, hold: 2, logging: 2, wait: 3, ok: 4, logged: 4, skip: 5, omit: 5, idle: 6, unseen: 6 }
 
 /** How a run went, as one state. */
 export const runState = (run: ReplayRun): State =>
@@ -116,6 +119,7 @@ export const runState = (run: ReplayRun): State =>
 /** A run in a few words, to choose it by: how it went, and whether its
  *  log is here. */
 export function runText(run: ReplayRun): string {
+  if (run.estimated) return 'Log only, so estimated'
   const how = run.live ? `Last update at ${clock(run.end)}, still running` : `${stateName[runState(run)]} after ${words(run.end)}`
   return `${how}, ${run.hasLog ? 'with its log' : 'no log'}`
 }
@@ -172,7 +176,7 @@ export function barsOf(run: ReplayRun, s: ReplayStep, now: Now, t: number): Bar[
   if (s.kids.length) {
     if (s.start === undefined) return out
     const end = s.end ?? run.end
-    const text = now.state === 'idle' ? '' : `${now.done} of ${now.total}`
+    const text = now.state === 'idle' || now.state === 'unseen' ? '' : `${now.done} of ${now.total}`
     const kind = run.estimated ? 'est' : now.state === 'ok' || now.state === 'fail' || now.state === 'error' ? now.state : 'run'
     if (t >= s.start) put({ kind, from: s.start, to: Math.min(end, t), text, title: `${label(s)}: ${stateText(s, now)}`, open: s.end === undefined && t >= end })
     next(s.start, end)

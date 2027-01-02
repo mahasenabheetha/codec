@@ -100,3 +100,18 @@ test('a run says how it went, and whether its log is here', () => {
   assert.equal(runText(run({ phase: 'Running', live: true, end: 400 })), 'Last update at 6:40, still running, with its log')
   assert.equal(runState(run({ phase: 'Error' })), 'error')
 })
+
+test('from the log alone, no word says that a step succeeded, failed or was done', () => {
+  const r = run([
+    step('l', [], { kind: 'loop', start: 10, end: 40, kids: ['l/0', 'l/1'], phase: '' }),
+    step('l/0', [pod(10, 20, '', { ok: undefined, errors: 1 })], { parent: 'l' }), step('l/1', [pod(12, 40, '', { ok: undefined })], { parent: 'l' }),
+  ], { estimated: true, phase: '' })
+  const say = (id, t) => stateText(r.steps.find((s) => s.id === id), statesAt(r, t).get(id))
+  assert.deepEqual([0, 15, 30, 100].map((t) => say('l', t)), [
+    'No entries yet', 'Logging, 0 of 2 pods past their last entry', 'Logging, 1 of 2 pods past their last entry, 1 with errors', 'Errors in log, 2 of 2 pods past their last entry, 1 with errors',
+  ])
+  assert.deepEqual([0, 15, 100].map((t) => say('l/0', t)), ['No entries yet', 'Logging, 0:05 so far', 'Errors in log'])
+  assert.equal(say('l/1', 100), 'In the log')
+  assert.deepEqual(bars(r, 'l/1', 20), ['est 12-20', 'next 20-40'])
+  assert.deepEqual([runText(r), runState(r)], ['Log only, so estimated', 'logged'])
+})

@@ -7,7 +7,7 @@
   import type { Snippet } from 'svelte'
   import Button from '../../lib/components/Button.svelte'
   import Tile from '../../lib/components/Tile.svelte'
-  import { toast } from '../../lib/stores/toast.svelte'
+  import { pastedText } from '../../lib/utils/clipboard'
   import { readText } from '../../lib/utils/readtext'
   import Command from './Command.svelte'
   import type { RunChoice } from './RunPicker.svelte'
@@ -54,14 +54,8 @@
     timer = setTimeout(() => onread(text), (e as InputEvent).inputType === 'insertFromPaste' ? 0 : 500)
   }
   async function paste() {
-    try {
-      text = await navigator.clipboard.readText()
-    } catch {
-      toast('The clipboard can\'t be read here: paste into the box with Ctrl+V', 'warn')
-      return
-    }
-    if (text.trim()) take(text)
-    else toast('There is no text on the clipboard', 'warn')
+    const t = await pastedText('paste into the box with Ctrl+V')
+    if (t) take((text = t))
   }
   async function pick(e: Event) {
     const input = e.currentTarget as HTMLInputElement

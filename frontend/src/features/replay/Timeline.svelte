@@ -135,7 +135,7 @@
           max={run.end}
           step="any"
           value={player.t}
-          aria-label="Time in the run"
+          aria-label="Time in the {run.estimated ? 'log' : 'run'}"
           aria-valuetext="{clock(player.t)} of {clock(run.end)}"
           oninput={(e) => onseek(e.currentTarget.valueAsNumber)}
           onkeydown={onscrubkey}
@@ -199,7 +199,7 @@
               title={b.title}>{b.text ?? ''}</span>
           {/each}
           {#if s.kids.length}
-            {#each failures.get(s.id) ?? [] as at, j (j)}{#if at <= player.t}<span class="fail-at" class:over={only || !isOpen(s)} style:left="{pc(at)}%" title="A step failed at {clock(at)}"></span>{/if}{/each}
+            {#each failures.get(s.id) ?? [] as at, j (j)}{#if at <= player.t}<span class="fail-at" class:over={only || !isOpen(s)} style:left="{pc(at)}%" title={run.estimated ? `A pod logged errors, its last entry at ${clock(at)}` : `A step failed at ${clock(at)}`}></span>{/if}{/each}
           {/if}
         </div>
       </div>

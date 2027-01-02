@@ -3,7 +3,7 @@
   import FilePlus from '@lucide/svelte/icons/file-plus'
   import FileX from '@lucide/svelte/icons/file-x'
   import Button from '../../lib/components/Button.svelte'
-  import { toast } from '../../lib/stores/toast.svelte'
+  import { pastedText } from '../../lib/utils/clipboard'
   import Command from '../replay/Command.svelte'
   import { logFiles, logTabs, useViewer } from './viewer.svelte'
 
@@ -21,18 +21,10 @@
     if (files.length) viewer.open(files.map((file) => ({ kind: 'file', file })), true)
   }
   async function paste() {
-    let text = ''
-    try {
-      text = await navigator.clipboard.readText()
-    } catch {
-      toast('The clipboard can\'t be read here: save the log to a file and add that', 'warn')
-      return
-    }
-    if (text.trim()) {
-      logTabs.select(viewer) // the Argo view may show a run of another tab
-      logTabs.paste(text, true)
-    }
-    else toast('There is no text on the clipboard', 'warn')
+    const text = await pastedText('save the log to a file and add that')
+    if (!text) return
+    logTabs.select(viewer) // the Argo view may show a run of another tab
+    logTabs.paste(text, true)
   }
 </script>
 

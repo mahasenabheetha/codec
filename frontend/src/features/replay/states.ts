@@ -24,6 +24,7 @@ export const stateLook: Record<State, { icon: Component; colour: string }> = {
   error: { icon: TriangleAlert, colour: 'var(--err)' },
   skip: { icon: SkipForward, colour: 'var(--fg-2)' },
   omit: { icon: Minus, colour: 'var(--fg-2)' },
+  unseen: { icon: Circle, colour: 'var(--fg-2)' },
   logging: { icon: LoaderCircle, colour: 'var(--accent)' },
   logged: { icon: List, colour: 'var(--accent)' },
   logerr: { icon: TriangleAlert, colour: 'var(--err)' },

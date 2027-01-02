@@ -241,7 +241,9 @@ Files over 8 MB are not listed or read.
   lays out nodes, lanes and boxes once (`lib/utils/graphlayout.ts`, pure),
   and what each node says comes apart from that (`now`), so nothing is
   laid out again while playing; where the run and its log come from
-  is the caller's part (`logs/LogReplay.svelte`). The Argo view plays the
+  is the caller's part (`logs/LogReplay.svelte`). Without a status the
+  run is an estimate from the log's steps (`fromLog`, `logs/runs.ts`),
+  whose states only say what was logged. The Argo view plays the
   same component (`argo/ArgoReplay.svelte`): runs are always the Log
   viewer's tabs, and `argo/runs.svelte.ts` picks the one that fits the
   workflow, for its graph's colours and its Replay alike.
